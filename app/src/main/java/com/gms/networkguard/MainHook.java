@@ -33,6 +33,7 @@ public final class MainHook extends XposedModule {
     static final String SYSTEM_HELPER = "com.mobiletools.systemhelper";
     static final String SECURITY_GUARD = "com.coloros.securityguard";
     static final String SAFE_CENTER = "com.oplus.safecenter";
+    static final String AI_CALL = "com.oplus.aicall";
     static final String PERMISSION_CONTROLLER = "com.android.permissioncontroller";
     static final String PACKAGE_INSTALLER = "com.android.packageinstaller";
 
@@ -150,6 +151,10 @@ public final class MainHook extends XposedModule {
 
         if ("com.android.phone".equals(pkg)) {
             hookPhoneAntiFraudSettings(cl);
+        }
+
+        if (AI_CALL.equals(pkg)) {
+            hookAiCallAntiFraud(cl);
         }
 
         if ("com.android.server.telecom".equals(pkg)) {
@@ -760,11 +765,14 @@ public final class MainHook extends XposedModule {
 
     void hookPhoneAntiFraudSettings(ClassLoader cl) {
         int count = 0;
-        try {
-            Class<?> fragment = Class.forName(
-                    "com.android.phone.OplusCallFeaturesSetting$OplusCallFeaturesSettingFragment",
-                    false, cl);
+        for (String className : new String[]{
+                "com.android.phone.OplusCallFeaturesSetting$OplusCallFeaturesSettingFragment",
+                "com.android.phone.OplusCallFeaturesSetting$a",
+                "com.android.phone.OplusCallFeaturesSetting"}) {
+            try {
+            Class<?> fragment = Class.forName(className, false, cl);
             for (Method method : fragment.getDeclaredMethods()) {
+                String name = method.getName().toLowerCase(java.util.Locale.ROOT);
                 if (method.getName().equals("showAIAntiFraudPreference")
                         && method.getParameterCount() == 0
                         && method.getReturnType() == void.class) {
@@ -778,11 +786,50 @@ public final class MainHook extends XposedModule {
                             .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain -> Boolean.FALSE));
                     count++;
                 }
+                if ((name.contains("ai") || name.contains("fraud") || name.contains("voice")
+                        || name.contains("detect"))
+                        && (method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class)) {
+                    hook(method).setId("hide-phone-antifraud-toggle-" + method.getName())
+                            .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain ->
+                                    method.getReturnType() == boolean.class ? false : Boolean.FALSE));
+                    count++;
+                }
             }
-        } catch (Throwable t) {
-            err("Phone anti-fraud settings", t);
+            } catch (Throwable t) {
+                if (!className.endsWith("$a")) err("Phone anti-fraud settings", t);
+            }
         }
         info("Phone anti-fraud settings hooks=" + count);
+    }
+
+    void hookAiCallAntiFraud(ClassLoader cl) {
+        int count = 0;
+        try {
+            Class<?> provider = Class.forName("com.oplus.ai_call.data.AiCallProvider", false, cl);
+            for (Method method : provider.getDeclaredMethods()) {
+                Class<?>[] params = method.getParameterTypes();
+                if (!method.getName().equals("call") || method.getReturnType() != Bundle.class
+                        || params.length != 3 || params[0] != String.class
+                        || params[1] != String.class || params[2] != Bundle.class) continue;
+                hook(method).setId("disable-ai-call-antifraud-provider")
+                        .intercept(guard(Feature.ANTI_FRAUD, chain -> {
+                            Object action = chain.getArg(0);
+                            if (action instanceof String) {
+                                String value = ((String) action).toLowerCase(java.util.Locale.ROOT);
+                                if (value.contains("fraud") || value.contains("scam")
+                                        || value.contains("risk") || value.contains("detect")) {
+                                    info("blocked AI call anti-fraud action " + action);
+                                    return new Bundle();
+                                }
+                            }
+                            return chain.proceed();
+                        }));
+                count++;
+            }
+        } catch (Throwable t) {
+            err("AI call anti-fraud provider", t);
+        }
+        info("AI call anti-fraud hooks=" + count);
     }
 
     void hookTelecomAntiFraud(ClassLoader cl) {
