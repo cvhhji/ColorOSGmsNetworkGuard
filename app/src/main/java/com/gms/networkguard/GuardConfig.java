@@ -11,10 +11,13 @@ final class GuardConfig {
     private final AtomicBoolean previousVisibility = new AtomicBoolean(true);
     private final CopyOnWriteArrayList<Runnable> reportingListeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean previousReporting = new AtomicBoolean(true);
+    private final CopyOnWriteArrayList<Runnable> antiFraudListeners = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean previousAntiFraud = new AtomicBoolean(true);
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener = (changed, key) -> {
         if (changed == preferences && (key == null || Feature.MASK_KEY.equals(key))) {
             updateVisibility();
             updateReporting();
+            updateAntiFraud();
         }
     };
 
@@ -22,9 +25,11 @@ final class GuardConfig {
         this.preferences = preferences;
         previousVisibility.set(enabled(Feature.HIDE_STATE));
         previousReporting.set(enabled(Feature.BLOCK_REPORTING));
+        previousAntiFraud.set(enabled(Feature.ANTI_FRAUD));
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener);
         updateVisibility();
         updateReporting();
+        updateAntiFraud();
     }
 
     boolean isBound() {
@@ -55,6 +60,17 @@ final class GuardConfig {
 
     void onReportingChanged(Runnable listener) {
         reportingListeners.add(listener);
+    }
+
+    void onAntiFraudChanged(Runnable listener) {
+        antiFraudListeners.add(listener);
+    }
+
+    private void updateAntiFraud() {
+        boolean enabled = enabled(Feature.ANTI_FRAUD);
+        if (previousAntiFraud.getAndSet(enabled) != enabled) {
+            for (Runnable listener : antiFraudListeners) listener.run();
+        }
     }
 
     private void updateReporting() {

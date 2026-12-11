@@ -70,13 +70,17 @@ final class TelecomAntiFraudHooks {
     Hooker eventHook() {
         return module.guard(Feature.ANTI_FRAUD, chain -> {
             Object event = chain.getArg(0);
-            if ("android.telecom.event.AI_CALL_ANTI_FRAUD".equals(event)
-                    || "android.telecom.event.AI_voice_detect".equals(event)) {
+            if (isAntiFraudEvent(event)) {
                 module.info("blocked Telecom anti-fraud event " + event);
                 return null;
             }
             return chain.proceed();
         });
+    }
+
+    static boolean isAntiFraudEvent(Object event) {
+        return "android.telecom.event.AI_CALL_ANTI_FRAUD".equals(event)
+                || "android.telecom.event.AI_voice_detect".equals(event);
     }
 
     static boolean matches(Method method, boolean isStatic, Class<?> result, Class<?>... arguments) {

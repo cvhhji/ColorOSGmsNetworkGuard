@@ -28,16 +28,6 @@ import static org.mockito.Mockito.*;
 @Config(sdk = 35)
 public final class HookGateTest {
     @Test
-    public void securityGuardEventMigrationDoesNotMatchSyntheticOrUnrelatedMethods() {
-        assertTrue(MainHook.securityGuardEventSignature("a", "s1.d"));
-        assertTrue(MainHook.securityGuardEventSignature("c", "s1.d"));
-        assertFalse(MainHook.securityGuardEventSignature("c", "java.lang.String"));
-        assertFalse(MainHook.securityGuardEventSignature("a", "java.lang.String"));
-        assertFalse(MainHook.securityGuardEventSignature("c", "boolean"));
-        assertFalse(MainHook.securityGuardEventSignature("b", "s1.d"));
-    }
-
-    @Test
     public void disabledFeaturesProceedToOriginalForEveryCombination() throws Throwable {
         MainHook module = new MainHook();
         GuardConfig config = ReflectionHelpers.getField(module, "config");
@@ -130,7 +120,7 @@ public final class HookGateTest {
     public void reportActivitiesAreCoveredIncludingSelectorIntents() {
         MainHook module = new MainHook();
         Set<String> targets = new HashSet<>(Arrays.asList(MainHook.FRAUD_COMPONENTS));
-        assertEquals(26, targets.size());
+        assertEquals(32, targets.size());
         for (String name : List.of("AntiFraudReportHomeActivity", "ReportTypeActivity",
                 "ReportFlowActivity", "MyReportsActivity")) {
             String activity = "com.oplus.phonemanager.aivoicecalldetect.report." + name;

@@ -1,9 +1,11 @@
 package com.gms.networkguard;
 
 import android.app.job.JobParameters;
+import android.app.Application;
 import android.content.Context;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.HashMap;
 
@@ -28,6 +30,19 @@ final class NumberRecognitionHooks {
                         .intercept(moduleHook(method));
                 moduleCount++;
             }
+            Method schedule = target.getDeclaredMethod("g");
+            if (!Modifier.isStatic(schedule.getModifiers())) throw new NoSuchMethodException(schedule.toString());
+            NumberRecognitionSchedules schedules = new NumberRecognitionSchedules(module, schedule);
+            Method onCreate = Class.forName("com.ted.number.TedNumberApplication", false, loader)
+                    .getMethod("onCreate");
+            module.hook(onCreate).setId("number-recognition-antifraud-schedule-lifecycle")
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        if (MainHook.NUMBER_RECOGNITION.equals(Application.getProcessName())) {
+                            schedules.attach((Context) chain.getThisObject());
+                        }
+                        return result;
+                    });
         } catch (Throwable error) {
             module.err("NumberRecognition anti-fraud module", error);
         }

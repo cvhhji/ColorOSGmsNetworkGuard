@@ -33,7 +33,6 @@ public final class MainHook extends XposedModule {
     static final String SYSTEM_HELPER = "com.mobiletools.systemhelper";
     static final String SECURITY_GUARD = "com.coloros.securityguard";
     static final String SAFE_CENTER = "com.oplus.safecenter";
-    static final String AI_CALL = "com.oplus.aicall";
     static final String PERMISSION_CONTROLLER = "com.android.permissioncontroller";
     static final String PACKAGE_INSTALLER = "com.android.packageinstaller";
 
@@ -59,10 +58,12 @@ public final class MainHook extends XposedModule {
             "com.google.android.gms/com.google.android.gms.bankscamwarning.services.InCallProtectionPersistentService",
             "com.google.android.gms/com.google.android.gms.fraudprotect.service.SimStateMonitorService",
             "com.ted.number/com.oplus.nationalantifraud.parse.ParseJobService",
+            "com.coloros.phonemanager/com.oplus.phonemanager.aivoicecalldetect.trigger.SimCallDetectTriggerService",
             "android/com.android.ecm.EnhancedConfirmationCallTrackerService"
     ));
 
     static final Set<String> IN_CALL_ANTI_FRAUD_SERVICES = new HashSet<>(Arrays.asList(
+            "com.coloros.phonemanager/com.oplus.phonemanager.aivoicecalldetect.trigger.SimCallDetectTriggerService",
             "com.google.android.gms/com.google.android.gms.bankscamwarning.services.BankScamCallDetectionService",
             "com.google.android.gms/com.google.android.gms.fraudprotect.service.CallDetectionService",
             "android/com.android.ecm.EnhancedConfirmationCallTrackerService"
@@ -99,6 +100,7 @@ public final class MainHook extends XposedModule {
             "com.oplus.phonemanager.aivoicecalldetect.report.ReportFlowActivity",
             "com.oplus.phonemanager.aivoicecalldetect.report.MyReportsActivity",
             "com.oplus.phonemanager.aivoicecalldetect.dialog.FraudRiskDialogActivity",
+            "com.oplus.phonemanager.aivoicecalldetect.utils.RecommendFullAntiFraudDialogActivity",
             "com.oplus.phonemanager.aivoicecalldetect.receiver.InCallRiskDialogReceiver",
             "com.oplus.phonemanager.aivoicecalldetect.trigger.VoipCallDetectTriggerReceiver",
             "com.oplus.phonemanager.aivoicecalldetect.trigger.SimCallDetectTriggerService",
@@ -111,13 +113,19 @@ public final class MainHook extends XposedModule {
             "com.oplus.phonemanager.deepfakedetect.ui.DeepfakeDetailActivity",
             "com.oplus.phonemanager.deepfakedetect.ui.DeepfakeImagePreviewActivity",
             "com.oplus.phonemanager.deepfakedetect.service.DeepfakeForegroundService",
-            "com.oplus.phonemanager.deepfakedetect.receiver.DeepfakeFaceGuideActionReceiver"
+            "com.oplus.phonemanager.deepfakedetect.receiver.DeepfakeFaceGuideActionReceiver",
+            "com.oplus.phonemanager.utfs.service.UtfsCheckService",
+            "com.oplus.phonemanager.utfs.ux.UtfsSettingsActivity",
+            "com.oplus.phonemanager.utfs.ux.UtfsRecordDetailActivity",
+            "com.oplus.phonemanager.utfs.ux.UtfsConsentDialogActivity",
+            "com.oplus.phonemanager.utfs.ux.UtfsStrongAlertActivity"
     };
 
     static final String[] FRAUD_SERVICES = {
             "com.oplus.phonemanager.aivoicecalldetect.trigger.SimCallDetectTriggerService",
             "com.oplus.phonemanager.aivoicecalldetect.service.AiVoiceDetectForegroundService",
-            "com.oplus.phonemanager.deepfakedetect.service.DeepfakeForegroundService"
+            "com.oplus.phonemanager.deepfakedetect.service.DeepfakeForegroundService",
+            "com.oplus.phonemanager.utfs.service.UtfsCheckService"
     };
 
     @Override
@@ -153,8 +161,8 @@ public final class MainHook extends XposedModule {
             hookPhoneAntiFraudSettings(cl);
         }
 
-        if (AI_CALL.equals(pkg)) {
-            hookAiCallAntiFraud(cl);
+        if ("com.android.incallui".equals(pkg)) {
+            new OplusAntiFraudHooks(this).inCallUi(cl);
         }
 
         if ("com.android.server.telecom".equals(pkg)) {
@@ -232,6 +240,18 @@ public final class MainHook extends XposedModule {
 
     boolean reportingBlocked() {
         return config.enabled(Feature.BLOCK_REPORTING);
+    }
+
+    boolean antiFraudBlocked() {
+        return config.enabled(Feature.ANTI_FRAUD);
+    }
+
+    boolean fraudEntriesHidden() {
+        return config.enabled(Feature.HIDE_FRAUD_ENTRIES);
+    }
+
+    void onAntiFraudChanged(Runnable listener) {
+        config.onAntiFraudChanged(listener);
     }
 
     void onReportingChanged(Runnable listener) {
@@ -662,38 +682,7 @@ public final class MainHook extends XposedModule {
     }
 
     void hookPhoneManagerAntiFraud(ClassLoader cl) {
-        String[] names = {
-                "isAIVoiceDetectSupport",
-                "isAiFraudDetectSupport",
-                "isDeepfakeFaceDetectSupport",
-                "isIntelligentAntiFraudFullySupported",
-                "isSupportAntiFraudSequence",
-                "isSupportCrossSceneFraud",
-                "isSupportSecurePayFraudSeq",
-                "isAiVoiceSwitchOn",
-                "isAntiFraudSeqSwitchOn",
-                "isSmartAntiFraudSwitchOn",
-                "isFraudReportSupport"
-        };
-        Set<String> targets = new HashSet<>(Arrays.asList(names));
-        int count = 0;
-        try {
-            Class<?> feature = Class.forName(
-                    "com.oplus.phonemanager.common.feature.FeatureOption", false, cl);
-            for (Method method : feature.getDeclaredMethods()) {
-                if (targets.contains(method.getName())
-                        && method.getParameterCount() == 0
-                        && method.getReturnType() == boolean.class) {
-                    Feature control = phoneManagerFeatureControl(method.getName());
-                    hook(method).setId("disable-phone-manager-antifraud-" + method.getName())
-                            .intercept(guard(control, chain -> false));
-                    count++;
-                }
-            }
-        } catch (Throwable t) {
-            err("PhoneManager anti-fraud", t);
-        }
-        info("PhoneManager anti-fraud hooks=" + count);
+        new OplusAntiFraudHooks(this).phoneManager(cl);
     }
 
     static Feature phoneManagerFeatureControl(String methodName) {
@@ -743,93 +732,12 @@ public final class MainHook extends XposedModule {
         } catch (Throwable t) {
             err("BlackListApp anti-fraud support", t);
         }
-        try {
-            Class<?> policy = Class.forName("P4.f", false, cl);
-            for (Method method : policy.getDeclaredMethods()) {
-                Class<?>[] params = method.getParameterTypes();
-                if (method.getName().equals("N")
-                        && method.getReturnType() == boolean.class
-                        && params.length == 2
-                        && params[0] == Context.class
-                        && params[1] == int.class) {
-                    hook(method).setId("disable-suspected-fraud-number-intercept")
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> false));
-                    count++;
-                }
-            }
-        } catch (Throwable t) {
-            err("BlackListApp suspected-fraud number intercept", t);
-        }
-        info("BlackListApp fraud number hooks=" + count);
+        info("BlackListApp fraud number support hooks=" + count);
+        new OplusAntiFraudHooks(this).blacklist(cl);
     }
 
     void hookPhoneAntiFraudSettings(ClassLoader cl) {
-        int count = 0;
-        for (String className : new String[]{
-                "com.android.phone.OplusCallFeaturesSetting$OplusCallFeaturesSettingFragment",
-                "com.android.phone.OplusCallFeaturesSetting$a",
-                "com.android.phone.OplusCallFeaturesSetting"}) {
-            try {
-            Class<?> fragment = Class.forName(className, false, cl);
-            for (Method method : fragment.getDeclaredMethods()) {
-                String name = method.getName().toLowerCase(java.util.Locale.ROOT);
-                if (method.getName().equals("showAIAntiFraudPreference")
-                        && method.getParameterCount() == 0
-                        && method.getReturnType() == void.class) {
-                    hook(method).setId("hide-phone-ai-antifraud-setting")
-                            .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain -> null));
-                    count++;
-                } else if (method.getName().equals("isShowAIVoiceDetectionToggle")
-                        && method.getParameterCount() == 0
-                        && method.getReturnType() == Boolean.class) {
-                    hook(method).setId("hide-phone-ai-voice-detection-setting")
-                            .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain -> Boolean.FALSE));
-                    count++;
-                }
-                if ((name.contains("ai") || name.contains("fraud") || name.contains("voice")
-                        || name.contains("detect"))
-                        && (method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class)) {
-                    hook(method).setId("hide-phone-antifraud-toggle-" + method.getName())
-                            .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain ->
-                                    method.getReturnType() == boolean.class ? false : Boolean.FALSE));
-                    count++;
-                }
-            }
-            } catch (Throwable t) {
-                if (!className.endsWith("$a")) err("Phone anti-fraud settings", t);
-            }
-        }
-        info("Phone anti-fraud settings hooks=" + count);
-    }
-
-    void hookAiCallAntiFraud(ClassLoader cl) {
-        int count = 0;
-        try {
-            Class<?> provider = Class.forName("com.oplus.ai_call.data.AiCallProvider", false, cl);
-            for (Method method : provider.getDeclaredMethods()) {
-                Class<?>[] params = method.getParameterTypes();
-                if (!method.getName().equals("call") || method.getReturnType() != Bundle.class
-                        || params.length != 3 || params[0] != String.class
-                        || params[1] != String.class || params[2] != Bundle.class) continue;
-                hook(method).setId("disable-ai-call-antifraud-provider")
-                        .intercept(guard(Feature.ANTI_FRAUD, chain -> {
-                            Object action = chain.getArg(0);
-                            if (action instanceof String) {
-                                String value = ((String) action).toLowerCase(java.util.Locale.ROOT);
-                                if (value.contains("fraud") || value.contains("scam")
-                                        || value.contains("risk") || value.contains("detect")) {
-                                    info("blocked AI call anti-fraud action " + action);
-                                    return new Bundle();
-                                }
-                            }
-                            return chain.proceed();
-                        }));
-                count++;
-            }
-        } catch (Throwable t) {
-            err("AI call anti-fraud provider", t);
-        }
-        info("AI call anti-fraud hooks=" + count);
+        new OplusAntiFraudHooks(this).phoneSettings(cl);
     }
 
     void hookTelecomAntiFraud(ClassLoader cl) {
@@ -837,72 +745,7 @@ public final class MainHook extends XposedModule {
     }
 
     void hookSecurityGuardAntiFraud(ClassLoader cl) {
-        int count = 0;
-        try {
-            Class<?> switches = Class.forName(
-                    "com.oplus.securityguard.antifraud.AntiFraudSeqSwitchHelper", false, cl);
-            for (Method method : switches.getDeclaredMethods()) {
-                if ((method.getName().equals("d") || method.getName().equals("e"))
-                        && method.getParameterCount() == 0
-                        && method.getReturnType() == boolean.class) {
-                    hook(method).setId("disable-securityguard-antifraud-switch-" + method.getName())
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> false));
-                    count++;
-                }
-            }
-        } catch (Throwable t) {
-            err("SecurityGuard anti-fraud switch", t);
-        }
-        try {
-            Class<?> engine = Class.forName(
-                    "com.oplus.securityguard.antifraud.detect.engine.FraudDetectEngine",
-                    false, cl);
-            for (Method method : engine.getDeclaredMethods()) {
-                if (isSecurityGuardEventMethod(method)) {
-                    hook(method).setId("disable-securityguard-fraud-sequence-detection")
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> null));
-                    count++;
-                } else if (method.getName().equals("b")
-                        && method.getReturnType() == void.class
-                        && Arrays.equals(method.getParameterTypes(), new Class<?>[]{boolean.class})) {
-                    hook(method).setId("disable-securityguard-fraud-sequence-flush")
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> null));
-                    count++;
-                }
-            }
-        } catch (Throwable t) {
-            err("SecurityGuard fraud sequence engine", t);
-        }
-        try {
-            Class<?> provider = Class.forName(
-                    "com.oplus.securityguard.antifraud.data.collection.AppSwitchNotifyProvider",
-                    false, cl);
-            for (Method method : provider.getDeclaredMethods()) {
-                Class<?>[] params = method.getParameterTypes();
-                if (method.getName().equals("call")
-                        && method.getReturnType() == Bundle.class
-                        && params.length == 3
-                        && params[0] == String.class
-                        && params[1] == String.class
-                        && params[2] == Bundle.class) {
-                    hook(method).setId("disable-securityguard-antifraud-app-events")
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> new Bundle()));
-                    count++;
-                }
-            }
-        } catch (Throwable t) {
-            err("SecurityGuard anti-fraud app events", t);
-        }
-        info("SecurityGuard anti-fraud hooks=" + count);
-    }
-
-    static boolean isSecurityGuardEventMethod(Method method) {
-        return method.getParameterCount() == 1 && method.getReturnType() == void.class
-                && securityGuardEventSignature(method.getName(), method.getParameterTypes()[0].getName());
-    }
-
-    static boolean securityGuardEventSignature(String name, String parameter) {
-        return ("c".equals(name) || "a".equals(name)) && "s1.d".equals(parameter);
+        new OplusAntiFraudHooks(this).securityGuard(cl);
     }
 
     void hookSafeCenterAntiFraud(ClassLoader cl) {
