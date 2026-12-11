@@ -34,8 +34,7 @@ public final class NumberRecognitionSchedulesTest {
         preferences = new TestPreferences();
         GuardConfig config = ReflectionHelpers.getField(module, "config");
         config.bind(preferences.preferences);
-        schedules = new NumberRecognitionSchedules(module,
-                NumberRecognitionSchedulesTest.class.getDeclaredMethod("restore"));
+        schedules = new NumberRecognitionSchedules(module, AntiFraudModule.class);
         context = RuntimeEnvironment.getApplication();
         scheduler = context.getSystemService(JobScheduler.class);
         restores = 0;
@@ -94,5 +93,9 @@ public final class NumberRecognitionSchedulesTest {
                 .setMinimumLatency(100000).build();
     }
 
-    public static void restore() { restores++; }
+    public static final class AntiFraudModule {
+        private static final AntiFraudModule c = new AntiFraudModule();
+
+        public void g() { restores++; }
+    }
 }

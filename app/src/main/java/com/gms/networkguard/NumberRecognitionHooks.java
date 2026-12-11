@@ -5,7 +5,6 @@ import android.app.Application;
 import android.content.Context;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.HashMap;
 
@@ -22,6 +21,7 @@ final class NumberRecognitionHooks {
         int moduleCount = 0;
         int jobCount = 0;
         int updaterCount = 0;
+        int lifecycleCount = 0;
         try {
             Class<?> target = Class.forName("com.oplus.nationalantifraud.a", false, loader);
             for (Method method : target.getDeclaredMethods()) {
@@ -30,9 +30,12 @@ final class NumberRecognitionHooks {
                         .intercept(moduleHook(method));
                 moduleCount++;
             }
-            Method schedule = target.getDeclaredMethod("g");
-            if (!Modifier.isStatic(schedule.getModifiers())) throw new NoSuchMethodException(schedule.toString());
-            NumberRecognitionSchedules schedules = new NumberRecognitionSchedules(module, schedule);
+        } catch (Throwable error) {
+            module.err("NumberRecognition anti-fraud module", error);
+        }
+        try {
+            NumberRecognitionSchedules schedules = new NumberRecognitionSchedules(module,
+                    Class.forName("com.oplus.nationalantifraud.a", false, loader));
             Method onCreate = Class.forName("com.ted.number.TedNumberApplication", false, loader)
                     .getMethod("onCreate");
             module.hook(onCreate).setId("number-recognition-antifraud-schedule-lifecycle")
@@ -43,8 +46,9 @@ final class NumberRecognitionHooks {
                         }
                         return result;
                     });
+            lifecycleCount++;
         } catch (Throwable error) {
-            module.err("NumberRecognition anti-fraud module", error);
+            module.err("NumberRecognition anti-fraud schedule lifecycle", error);
         }
         try {
             Class<?> target = Class.forName(
@@ -73,7 +77,8 @@ final class NumberRecognitionHooks {
             module.err("NumberRecognition anti-fraud updater", error);
         }
         module.info("NumberRecognition anti-fraud module hooks=" + moduleCount
-                + " job hooks=" + jobCount + " updater hooks=" + updaterCount);
+                + " job hooks=" + jobCount + " updater hooks=" + updaterCount
+                + " schedule lifecycle hooks=" + lifecycleCount);
     }
 
     Hooker moduleHook(Method method) {
