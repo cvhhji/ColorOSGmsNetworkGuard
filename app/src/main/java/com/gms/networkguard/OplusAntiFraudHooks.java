@@ -133,8 +133,11 @@ final class OplusAntiFraudHooks {
     }
 
     Hooker fraudNumberHook() {
-        return module.guard(Feature.ANTI_FRAUD, chain -> isFraudRule(chain.getArg(1))
-                ? false : chain.proceed());
+        return module.guard(Feature.ANTI_FRAUD, chain -> {
+            if (!isFraudRule(chain.getArg(1))) return chain.proceed();
+            module.info("blocked BlackListApp fraud marked-number rule");
+            return false;
+        });
     }
 
     static boolean isFraudRule(Object key) {
@@ -199,7 +202,10 @@ final class OplusAntiFraudHooks {
             Method method = owner.getDeclaredMethod(name, arguments);
             if (method.getReturnType() != result) throw new NoSuchMethodException(method.toGenericString());
             module.hook(method).setId("oplus-antifraud-" + owner.getName() + "-" + name)
-                    .intercept(module.guard(feature, chain -> result == Bundle.class ? new Bundle() : blocked));
+                    .intercept(module.guard(feature, chain -> {
+                        module.info("blocked Oplus anti-fraud " + owner.getName() + "#" + name);
+                        return result == Bundle.class ? new Bundle() : blocked;
+                    }));
             return 1;
         } catch (Throwable error) {
             module.err("Oplus anti-fraud " + owner.getName() + "#" + name, error);

@@ -140,6 +140,7 @@ public final class MainHook extends XposedModule {
     public void onPackageReady(PackageReadyParam param) {
         loadConfig();
         String pkg = param.getPackageName();
+        status.packageReady(pkg);
         ClassLoader cl = param.getClassLoader();
 
         if ("com.android.providers.settings".equals(pkg)) {
@@ -217,6 +218,7 @@ public final class MainHook extends XposedModule {
         ClassLoader cl = param.getClassLoader();
         hookNetworking(cl);
         hookSystemServer(cl);
+        new RegServiceVisibilityHooks(this).install(cl);
         hookFraudActivityStarts(cl);
         hookFraudServiceStarts(cl);
         new ReportingServiceHooks(this).install(cl);
@@ -707,13 +709,19 @@ public final class MainHook extends XposedModule {
                         && method.getParameterCount() == 1
                         && method.getReturnType() == boolean.class) {
                     hook(method).setId("disable-national-antifraud-" + name)
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> false));
+                            .intercept(guard(Feature.ANTI_FRAUD, chain -> {
+                                info("blocked National Anti-Fraud Center support " + name);
+                                return false;
+                            }));
                     count++;
                 } else if (name.equals("b")
                         && method.getParameterCount() == 2
                         && method.getReturnType() == void.class) {
                     hook(method).setId("disable-national-antifraud-write")
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> null));
+                            .intercept(guard(Feature.ANTI_FRAUD, chain -> {
+                                info("blocked National Anti-Fraud Center settings write");
+                                return null;
+                            }));
                     count++;
                 }
             }
@@ -732,7 +740,10 @@ public final class MainHook extends XposedModule {
                         && method.getParameterCount() == 0
                         && method.getReturnType() == boolean.class) {
                     hook(method).setId("disable-blacklist-antifraud-sequence-support")
-                            .intercept(guard(Feature.ANTI_FRAUD, chain -> false));
+                            .intercept(guard(Feature.ANTI_FRAUD, chain -> {
+                                info("blocked BlackListApp anti-fraud sequence support");
+                                return false;
+                            }));
                     count++;
                 }
             }
@@ -799,7 +810,10 @@ public final class MainHook extends XposedModule {
                         && method.getParameterCount() == 1
                         && method.getParameterTypes()[0] == Context.class) {
                     hook(method).setId("hide-securitypermission-antifraud-entry")
-                            .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain -> false));
+                            .intercept(guard(Feature.HIDE_FRAUD_ENTRIES, chain -> {
+                                info("blocked SecurityPermission anti-fraud settings entry");
+                                return false;
+                            }));
                     count++;
                 }
             }
@@ -898,7 +912,9 @@ public final class MainHook extends XposedModule {
                         Object[] args = chain.getArgs().toArray();
                         if (args[0] instanceof List) {
                             List<Object> list = new ArrayList<>((List<?>) args[0]);
+                            int previousSize = list.size();
                             addGoogleIdentifiers(list);
+                            if (list.size() != previousSize) info("prevent Google network whitelist exclusion");
                             args[0] = list;
                         }
                         return chain.proceed(args);
@@ -983,6 +999,7 @@ public final class MainHook extends XposedModule {
                     hook(m).setId("allow-google-policy-" + className).intercept(guard(Feature.GOOGLE_NETWORK, chain -> {
                         Object[] args = chain.getArgs().toArray();
                         if (args[0] instanceof Integer && googleUid((Integer) args[0])) {
+                            if (!Integer.valueOf(0).equals(args[1])) info("prevent network policy uid=" + args[0]);
                             args[1] = 0;
                         }
                         return chain.proceed(args);

@@ -25,7 +25,8 @@ final class RuleStatus {
                 continue;
             }
             state.current = true;
-            state.loaded |= record.optBoolean("loaded") && target.equals(record.optString("origin"));
+            state.loaded |= record.optBoolean("loaded") && (target.equals(record.optString("origin"))
+                    || HookStatus.TELECOM.equals(target) && "system".equals(record.optString("origin")));
             state.hits += record.optLong("hits");
             state.errors += record.optLong("errors");
         }

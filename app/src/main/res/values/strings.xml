@@ -30,7 +30,7 @@
     <string name="rule_status_title">规则状态</string>
     <string name="tab_settings">设置</string>
     <string name="tab_rules">规则</string>
-    <string name="rule_status_summary">显示本次开机收到的报告，命中次数按拦截日志累计；没有命中不代表规则失效</string>
+    <string name="rule_status_summary">显示本次开机收到的报告，命中次数按当前来源进程的拦截日志累计；没有命中不代表规则失效</string>
     <string name="rule_status_none">未收到本次开机报告</string>
     <string name="rule_status_loaded">已收到 Hook 加载报告</string>
     <string name="rule_status_no_hooks">暂未收到 Hook 加载报告</string>
@@ -38,4 +38,20 @@
     <string name="rule_status_hits">拦截命中 %1$d 次</string>
     <string name="rule_status_errors">记录错误 %1$d 次</string>
     <string name="rule_status_failed">报告读取失败，重新打开后再试</string>
+    <string name="rule_reason_absent">此用户下未安装该应用，无法收到进程报告</string>
+    <string name="rule_reason_disabled">应用已停用，启用并运行后才能收到新的报告</string>
+    <string name="rule_reason_scope">尚未加入模块作用域，在 LSPosed 中勾选并重启后再查看</string>
+    <string name="rule_reason_old">当前进程仍是旧版模块，重启手机后再查看</string>
+    <string name="rule_reason_not_running">框架当前未观察到对应进程，运行相关功能后再查看</string>
+    <string name="rule_reason_delivery">框架已发现对应进程，状态报告尚未送达，重新进入页面后再查看</string>
+    <string name="rule_reason_unknown">暂时无法确认进程状态，等待应用运行并送达报告</string>
+    <string name="rule_reason_system_only">仅收到系统端拦截报告，应用自身的 Hook 尚未确认</string>
+    <string name="rule_reason_error">报告中有错误，部分 Hook 可能未加载，请查看下方错误记录</string>
+    <string name="rule_reason_switch_off">对应功能开关已关闭，因此不会产生新的拦截命中</string>
+    <string name="rule_reason_zero_network">Hook 已加载，当前来源进程尚未记录对 Google 联网限制的拦截</string>
+    <string name="rule_reason_zero_reporting">Hook 已加载，当前来源进程尚未记录采集、缓存、发送或调度拦截</string>
+    <string name="rule_reason_zero_settings">Hook 已加载，当前来源进程尚未记录反诈设置入口的隐藏或阻止</string>
+    <string name="rule_reason_zero_calls">Hook 已加载，当前来源进程尚未记录通话反诈事件或相关入口拦截</string>
+    <string name="rule_reason_zero_flags">Hook 已加载，当前来源进程尚未读取受控的通话反诈功能标志</string>
+    <string name="rule_reason_zero">Hook 已加载，当前来源进程尚未记录已适配反诈路径的拦截</string>
 </resources>

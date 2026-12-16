@@ -73,6 +73,24 @@ public final class RuleStatusPageTest {
         }
     }
 
+    @Test
+    public void zeroHitExplanationAppearsDirectlyBelowCount() throws Exception {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+            Activity activity = controller.get();
+            RuleStatusPage page = new RuleStatusPage(activity);
+            JSONArray records = new JSONArray().put(new JSONObject().put("target", "com.android.phone")
+                    .put("origin", "com.android.phone").put("code", BuildConfig.VERSION_CODE).put("loaded", true));
+            ReflectionHelpers.callInstanceMethod(page, "render", ReflectionHelpers.ClassParameter.from(JSONArray.class, records));
+            List<TextView> texts = new ArrayList<>();
+            collect(ReflectionHelpers.getField(page, "rows"), texts);
+            int index = -1;
+            for (int i = 0; i < texts.size(); i++) if ("拦截命中 0 次".equals(texts.get(i).getText().toString())) index = i;
+            assertTrue(index >= 0);
+            assertEquals(activity.getString(R.string.rule_reason_zero_settings), texts.get(index + 1).getText().toString());
+            capture(activity, page, "rule-status-zero-reason");
+        }
+    }
+
     private static void collect(View root, List<TextView> values) {
         if (root instanceof TextView) values.add((TextView) root);
         if (root instanceof ViewGroup) {

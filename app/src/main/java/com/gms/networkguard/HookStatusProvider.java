@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
@@ -56,8 +57,14 @@ public final class HookStatusProvider extends ContentProvider {
         if ("system".equals(origin)) return uid == Process.SYSTEM_UID
                 && (process.equals("system") || process.equals("system_server"));
         String[] packages = manager.getPackagesForUid(uid);
-        return packages != null && Arrays.asList(packages).contains(origin)
-                && (process.equals(origin) || process.startsWith(origin + ":") || process.startsWith(origin + "."));
+        if (packages == null || !Arrays.asList(packages).contains(origin)) return false;
+        if (process.equals(origin) || process.startsWith(origin + ":") || process.startsWith(origin + ".")) return true;
+        try {
+            ApplicationInfo application = manager.getApplicationInfo(origin, 0);
+            return application != null && process.equals(application.processName);
+        } catch (PackageManager.NameNotFoundException error) {
+            return false;
+        }
     }
 
     @Override
@@ -101,7 +108,8 @@ public final class HookStatusProvider extends ContentProvider {
                 data.put("code", record.getInt("code"));
                 data.put("started", record.getLong("started"));
                 data.put("sequence", record.getLong("sequence"));
-                data.put("loaded", target.equals(origin) && record.getBoolean("loaded"));
+                data.put("loaded", (target.equals(origin) || "system".equals(origin) && HookStatus.TELECOM.equals(target))
+                        && record.getBoolean("loaded"));
                 data.put("hits", record.getLong("hits"));
                 data.put("errors", record.getLong("errors"));
                 data.put("received", System.currentTimeMillis());

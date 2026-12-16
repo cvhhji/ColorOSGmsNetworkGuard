@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.os.Process;
 import android.provider.Settings;
@@ -19,6 +20,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowBinder;
+import org.robolectric.shadows.ShadowProcess;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +36,7 @@ public final class HookStatusTest {
 
     @Before
     public void prepare() {
+        ShadowProcess.setPid(4001);
         context = RuntimeEnvironment.getApplication();
         Settings.Global.putInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, 7);
         provider = Robolectric.buildContentProvider(HookStatusProvider.class).create().get();
@@ -76,6 +79,48 @@ public final class HookStatusTest {
         assertEquals(1, record.getLong("errors"));
         assertEquals("collector#method · IllegalStateException", record.getString("error"));
         assertFalse(record.toString().contains("private payload"));
+    }
+
+    @Test
+    public void customBatteryProcessUsesLoadedPackageIdentityAndDeclaredProcessName() throws Exception {
+        HookStatus status = new HookStatus();
+        status.start("com.oplus.athena");
+        status.packageReady("com.oplus.athena");
+        status.record("unrelated hooks=1", null);
+        assertTrue(status.snapshot().isEmpty());
+        status.packageReady("com.oplus.battery");
+        status.record("OAppNetControl hooks ready android.nwpower.OAppNetControlManager", null);
+        Bundle report = status.snapshot().get(0);
+        assertEquals("com.oplus.battery", report.getString("origin"));
+        assertEquals("com.oplus.athena", report.getString("process"));
+        assertTrue(report.getBoolean("loaded"));
+        PackageManager manager = mock(PackageManager.class);
+        when(manager.getPackagesForUid(1000)).thenReturn(new String[]{"com.oplus.battery"});
+        ApplicationInfo app = new ApplicationInfo();
+        app.processName = "com.oplus.athena";
+        when(manager.getApplicationInfo("com.oplus.battery", 0)).thenReturn(app);
+        assertTrue(HookStatusProvider.authorized(manager, 1000, "com.oplus.battery", "com.oplus.athena"));
+        assertFalse(HookStatusProvider.authorized(manager, 1000, "com.oplus.battery", "system_server"));
+        assertFalse(HookStatusProvider.authorized(manager, 9999, "com.oplus.battery", "com.oplus.athena"));
+    }
+
+    @Test
+    public void telecomInSystemGetsItsOwnVerifiedHookReportAndCountsPreventedActions() throws Exception {
+        HookStatus status = new HookStatus();
+        status.start("system");
+        status.packageReady(HookStatus.TELECOM);
+        status.record("Telecom anti-fraud hooks=3 profile=t5", null);
+        status.record("prevented Telecom anti-fraud-center call interception", null);
+        Bundle report = status.snapshot().get(0);
+        assertEquals(HookStatus.TELECOM, report.getString("target"));
+        assertEquals("system", report.getString("origin"));
+        assertTrue(report.getBoolean("loaded"));
+        assertEquals(1, report.getLong("hits"));
+        ShadowBinder.setCallingUid(Process.SYSTEM_UID);
+        submit(report);
+        RuleStatus result = RuleStatus.read(HookStatus.TELECOM, HookStatusProvider.read(context), BuildConfig.VERSION_CODE);
+        assertTrue(result.loaded);
+        assertEquals(1, result.hits);
     }
 
     @Test

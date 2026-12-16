@@ -36,7 +36,8 @@ public final class NumberRecognitionHooksTest {
 
     @Test
     public void moduleSwitchPreservesOriginalResultsWhenOffForEveryCombination() throws Throwable {
-        MainHook module = new MainHook();
+        MainHook module = spy(new MainHook());
+        doNothing().when(module).info(anyString());
         GuardConfig config = ReflectionHelpers.getField(module, "config");
         TestPreferences preferences = new TestPreferences();
         config.bind(preferences.preferences);

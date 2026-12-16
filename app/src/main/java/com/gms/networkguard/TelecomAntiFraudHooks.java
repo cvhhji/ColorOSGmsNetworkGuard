@@ -53,7 +53,10 @@ final class TelecomAntiFraudHooks {
                         }));
                 count++;
                 module.hook(methods[1]).setId("disable-telecom-antifraud-sequence-support")
-                        .intercept(module.guard(Feature.ANTI_FRAUD, chain -> Boolean.FALSE));
+                        .intercept(module.guard(Feature.ANTI_FRAUD, chain -> {
+                            module.info("blocked Telecom anti-fraud sequence support");
+                            return Boolean.FALSE;
+                        }));
                 count++;
                 module.hook(methods[2]).setId("disable-telecom-ai-antifraud-events").intercept(eventHook());
                 count++;

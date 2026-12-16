@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 final class HookStatus {
     static final Uri URI = Uri.parse("content://com.gms.networkguard.hookstatus");
     static final String REQUEST = "com.gms.networkguard.REQUEST_STATUS";
+    static final String TELECOM = "com.android.server.telecom";
     static final Map<String, String> TARGETS = new LinkedHashMap<>();
     private static final Pattern HOOKS = Pattern.compile("\\bhooks=(\\d+)");
     private final Map<String, Bundle> reports = new LinkedHashMap<>();
@@ -64,6 +65,10 @@ final class HookStatus {
         }
     }
 
+    synchronized void packageReady(String pkg) {
+        if (origin == null && TARGETS.containsKey(pkg)) origin = pkg;
+    }
+
     synchronized void record(String message, Throwable error) {
         if (origin == null) return;
         Matcher matcher = HOOKS.matcher(message);
@@ -72,13 +77,14 @@ final class HookStatus {
             if (Long.parseLong(matcher.group(1)) > 0) loaded = true;
         }
         loaded |= message.contains("hooks ready") || message.contains("cache hook ready");
-        boolean hit = message.startsWith("blocked ") || message.startsWith("prevent ")
+        boolean hit = message.startsWith("blocked ") || message.startsWith("prevent ") || message.startsWith("prevented ")
                 || message.startsWith("disabled Android call-protection flag ")
                 || message.startsWith("hidden anti-fraud preference ")
                 || message.startsWith("excluded anti-fraud InCallService ");
         if (!loaded && !hit && error == null) return;
         sequence++;
-        String target = origin;
+        String target = "system".equals(origin) && (message.startsWith("Telecom ")
+                || message.startsWith("blocked Telecom ") || message.startsWith("prevented Telecom ")) ? TELECOM : origin;
         if (hit) {
             for (String pkg : TARGETS.keySet()) {
                 if (message.contains(pkg + "/") || message.startsWith("blocked " + pkg + " reporting ")) {
@@ -88,7 +94,7 @@ final class HookStatus {
             }
         }
         if (loaded || error != null) {
-            Bundle report = report(origin);
+            Bundle report = report(target);
             report.putBoolean("loaded", report.getBoolean("loaded") || loaded);
             if (error != null) {
                 report.putLong("errors", report.getLong("errors") + 1);

@@ -70,7 +70,10 @@ final class NumberRecognitionHooks {
             for (Method method : target.getDeclaredMethods()) {
                 if (!isUpdaterMethod(method)) continue;
                 module.hook(method).setId("disable-number-recognition-antifraud-update")
-                        .intercept(module.guard(Feature.ANTI_FRAUD, chain -> null));
+                        .intercept(module.guard(Feature.ANTI_FRAUD, chain -> {
+                            module.info("blocked NumberRecognition anti-fraud updater");
+                            return null;
+                        }));
                 updaterCount++;
             }
         } catch (Throwable error) {
@@ -85,7 +88,10 @@ final class NumberRecognitionHooks {
         if (!isModuleMethod(method)) throw new IllegalArgumentException(method.toGenericString());
         Object result = method.getReturnType() == boolean.class
                 ? "h".equals(method.getName()) : null;
-        return module.guard(Feature.ANTI_FRAUD, chain -> result);
+        return module.guard(Feature.ANTI_FRAUD, chain -> {
+            module.info("blocked NumberRecognition anti-fraud module " + method.getName());
+            return result;
+        });
     }
 
     static boolean isModuleMethod(Method method) {

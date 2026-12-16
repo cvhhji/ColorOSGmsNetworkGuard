@@ -19,6 +19,7 @@ import org.json.JSONObject;
 
 import java.text.DateFormat;
 import java.util.Date;
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -28,6 +29,7 @@ final class RuleStatusPage {
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout rows;
     private boolean active;
+    private Map<String, RuleDiagnostics> diagnostics = Collections.emptyMap();
     private final Runnable reload = this::load;
     private final ContentObserver observer = new ContentObserver(main) {
         @Override
@@ -80,7 +82,14 @@ final class RuleStatusPage {
             ((GuardApplication) activity.getApplication()).execute(() -> {
                 try {
                     JSONArray records = HookStatusProvider.read(activity);
-                    main.post(() -> { if (active) render(records); });
+                    Map<String, RuleDiagnostics> details = RuleDiagnostics.collect(activity,
+                            ((GuardApplication) activity.getApplication()).service());
+                    main.post(() -> {
+                        if (active) {
+                            diagnostics = details;
+                            render(records);
+                        }
+                    });
                 } catch (Exception error) {
                     main.post(() -> { if (active) showError(); });
                 }
@@ -135,9 +144,10 @@ final class RuleStatusPage {
             card.addView(statusRow);
             if (state.current) {
                 card.addView(text(activity.getString(R.string.rule_status_hits, state.hits), 14, false, R.color.text_secondary));
+                if (state.hits == 0) addReason(card, target.getKey(), state);
                 card.addView(text(activity.getString(R.string.rule_status_errors, state.errors), 14, false,
                         state.errors > 0 ? R.color.error : R.color.text_secondary));
-            }
+            } else addReason(card, target.getKey(), state);
             for (JSONObject source : state.sources) {
                 String time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
                         .format(new Date(source.optLong("received")));
@@ -154,6 +164,14 @@ final class RuleStatusPage {
             params.bottomMargin = dp(14);
             rows.addView(card, params);
         }
+    }
+
+    private void addReason(LinearLayout card, String target, RuleStatus state) {
+        RuleDiagnostics details = diagnostics.get(target);
+        if (details == null) details = new RuleDiagnostics();
+        TextView reason = text(activity.getString(details.explanation(target, state)), 13, false, R.color.text_tertiary);
+        reason.setPadding(0, dp(4), 0, dp(4));
+        card.addView(reason);
     }
 
     private TextView text(String value, int size, boolean bold, int color) {
