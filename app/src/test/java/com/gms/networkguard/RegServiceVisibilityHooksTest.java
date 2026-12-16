@@ -55,6 +55,13 @@ public final class RegServiceVisibilityHooksTest {
         assertEquals(3, selected);
     }
 
+    @Test
+    public void delegatedSystemQueryDoesNotAllowRemoteAppsSharingSystemUid() {
+        assertTrue(RegServiceVisibilityHooks.localSystemQuery(1000, 4174, 4174));
+        assertFalse(RegServiceVisibilityHooks.localSystemQuery(1000, 10380, 4174));
+        assertFalse(RegServiceVisibilityHooks.localSystemQuery(10486, 4174, 4174));
+    }
+
     public abstract static class Enumeration {
         public abstract Object getInstalledPackages(long flags, int user);
         public abstract Object getInstalledPackagesBody(long flags, int user, int uid);

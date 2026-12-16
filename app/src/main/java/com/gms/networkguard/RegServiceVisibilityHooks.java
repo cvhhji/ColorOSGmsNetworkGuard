@@ -48,7 +48,7 @@ final class RegServiceVisibilityHooks {
         return chain -> {
             if (!ReportingTargets.REG.equals(chain.getArg(0))) return chain.proceed();
             int uid = Binder.getCallingUid();
-            if (managementCaller(uid, null)) {
+            if (managementCaller(uid, null) || localSystemQuery(uid, Binder.getCallingPid(), Process.myPid())) {
                 module.info("RegService management visibility allowed uid=" + uid);
                 return false;
             }
@@ -59,6 +59,10 @@ final class RegServiceVisibilityHooks {
             }
             return chain.proceed();
         };
+    }
+
+    static boolean localSystemQuery(int uid, int callingPid, int ownPid) {
+        return uid == Process.SYSTEM_UID && callingPid == ownPid;
     }
 
     static boolean enumerationCaller(Method method) {
