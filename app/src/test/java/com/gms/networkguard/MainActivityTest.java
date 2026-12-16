@@ -11,6 +11,7 @@ import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.LinearLayout;
 
 import org.junit.After;
 import org.junit.Before;
@@ -257,6 +258,32 @@ public final class MainActivityTest {
     }
 
     @Test
+    public void bottomTabsKeepFiveSettingsAndShowRulesWithoutChangingFeatures() throws Exception {
+        open();
+        LinearLayout[] tabs = ReflectionHelpers.getField(activity, "tabs");
+        assertEquals("设置", tabs[0].getContentDescription().toString());
+        assertEquals("规则", tabs[1].getContentDescription().toString());
+        TextView[] labels = ReflectionHelpers.getField(activity, "tabLabels");
+        assertEquals(android.view.Gravity.CENTER, labels[0].getGravity());
+        assertEquals(android.view.Gravity.CENTER, labels[1].getGravity());
+        assertTrue(tabs[0].isSelected());
+        RuleStatusPage page = ReflectionHelpers.getField(activity, "rulesPage");
+        ScrollView settings = ReflectionHelpers.getField(activity, "settingsPage");
+        int before = prefs.persisted;
+        tabs[1].performClick();
+        assertTrue(tabs[1].isSelected());
+        assertEquals(View.GONE, settings.getVisibility());
+        assertEquals(View.VISIBLE, page.view.getVisibility());
+        captureScreen("bottom-rules");
+        tabs[0].performClick();
+        assertEquals(View.VISIBLE, settings.getVisibility());
+        assertEquals(View.GONE, page.view.getVisibility());
+        assertEquals(before, prefs.persisted);
+        assertEquals(5, switches().size());
+        captureScreen("bottom-settings");
+    }
+
+    @Test
     public void noBackgroundPollingAfterInitialCheck() throws Exception {
         open();
         clearInvocations(service);
@@ -316,6 +343,7 @@ public final class MainActivityTest {
     private void capture(String name) throws Exception {
         List<ScrollView> scrolls = new ArrayList<>();
         collect(activity.getWindow().getDecorView(), ScrollView.class, scrolls);
+        scrolls.removeIf(view -> view.getVisibility() != View.VISIBLE);
         assertEquals(1, scrolls.size());
         ScrollView scroll = scrolls.get(0);
         assertTrue(scroll.isVerticalScrollBarEnabled());
@@ -336,6 +364,21 @@ public final class MainActivityTest {
         Canvas canvas = new Canvas(bitmap);
         canvas.drawColor(activity.getColor(R.color.page_background));
         page.draw(canvas);
+        try (FileOutputStream stream = new FileOutputStream(new File(directory, name + ".png"))) {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream));
+        }
+        bitmap.recycle();
+    }
+
+    private void captureScreen(String name) throws Exception {
+        View root = activity.getWindow().getDecorView();
+        root.measure(View.MeasureSpec.makeMeasureSpec(root.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(root.getHeight(), View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
+        Bitmap bitmap = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(bitmap));
+        File directory = new File("build/reports/ui-tests");
+        assertTrue(directory.isDirectory() || directory.mkdirs());
         try (FileOutputStream stream = new FileOutputStream(new File(directory, name + ".png"))) {
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream));
         }

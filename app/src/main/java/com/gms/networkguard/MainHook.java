@@ -26,6 +26,7 @@ import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam;
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi"})
 public final class MainHook extends XposedModule {
     private final GuardConfig config = new GuardConfig();
+    private final HookStatus status = new HookStatus();
     static final String TAG = "GmsAntiFraudGuard";
     static final String PM = "com.coloros.phonemanager";
     static final String BLACKLIST = "com.oplus.blacklistapp";
@@ -130,6 +131,7 @@ public final class MainHook extends XposedModule {
 
     @Override
     public void onModuleLoaded(ModuleLoadedParam param) {
+        status.start(param.getProcessName());
         loadConfig();
         info("loaded " + param.getProcessName());
     }
@@ -155,6 +157,10 @@ public final class MainHook extends XposedModule {
 
         if (SYSTEM_HELPER.equals(pkg)) {
             new SystemHelperHooks(this).install(cl);
+        }
+
+        if (ReportingTargets.PACKAGES.contains(pkg)) {
+            new ReportingHooks(this, pkg).install(cl);
         }
 
         if ("com.android.phone".equals(pkg)) {
@@ -213,6 +219,7 @@ public final class MainHook extends XposedModule {
         hookSystemServer(cl);
         hookFraudActivityStarts(cl);
         hookFraudServiceStarts(cl);
+        new ReportingServiceHooks(this).install(cl);
         hookAndroidAntiFraudFlags(cl);
         new SystemStateVisibilityHooks(this).installAccessibility(cl);
     }
@@ -827,6 +834,7 @@ public final class MainHook extends XposedModule {
                         if (ctx != null) {
                             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                                 repair(ctx);
+                                status.requestFlush();
                             }, 5000);
                         }
                         return result;
@@ -1044,9 +1052,11 @@ public final class MainHook extends XposedModule {
 
     void info(String message) {
         log(Log.INFO, TAG, message);
+        status.record(message, null);
     }
 
     void err(String message, Throwable throwable) {
         log(Log.ERROR, TAG, message, throwable);
+        status.record(message, throwable);
     }
 }

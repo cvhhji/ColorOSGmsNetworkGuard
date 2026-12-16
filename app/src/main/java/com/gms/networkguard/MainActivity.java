@@ -54,6 +54,13 @@ public final class MainActivity extends Activity {
     private boolean blocked;
     private boolean saveError;
     private boolean destroyed;
+    private boolean resumed;
+    private boolean rulesSelected;
+    private ScrollView settingsPage;
+    private RuleStatusPage rulesPage;
+    private final LinearLayout[] tabs = new LinearLayout[2];
+    private final ImageView[] tabIcons = new ImageView[2];
+    private final TextView[] tabLabels = new TextView[2];
 
     @Override
     protected void onCreate(Bundle state) {
@@ -62,12 +69,28 @@ public final class MainActivity extends Activity {
         buildPage();
         application.attach(this);
         onConnectionChanged();
+        if (state != null && state.getBoolean("rules_page")) selectPage(true);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (rulesSelected) rulesPage.resume();
         if (!refreshing && pending.isEmpty()) refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        rulesPage.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("rules_page", rulesSelected);
+        super.onSaveInstanceState(state);
     }
 
     @Override
@@ -75,6 +98,7 @@ public final class MainActivity extends Activity {
         destroyed = true;
         generation++;
         application.detach(this);
+        rulesPage.pause();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -172,16 +196,74 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(color(R.color.page_background));
         scroll.setVerticalScrollBarEnabled(true);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        scroll.addView(page);
+        settingsPage = scroll;
+        rulesPage = new RuleStatusPage(this);
+        FrameLayout pages = new FrameLayout(this);
+        pages.addView(settingsPage, new FrameLayout.LayoutParams(-1, -1));
+        pages.addView(rulesPage.view, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(color(R.color.page_background));
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
             android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
                     | WindowInsets.Type.displayCutout());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
-        scroll.addView(page);
-        setContentView(scroll);
-        scroll.requestApplyInsets();
+        root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout navigation = new LinearLayout(this);
+        navigation.setGravity(Gravity.CENTER);
+        navigation.setPadding(dp(16), dp(8), dp(16), dp(8));
+        navigation.setBackgroundColor(color(R.color.card_background));
+        navigation.setMinimumHeight(dp(80));
+        int[] labels = {R.string.tab_settings, R.string.tab_rules};
+        int[] icons = {R.drawable.ic_nav_settings, R.drawable.ic_nav_rules};
+        for (int i = 0; i < tabs.length; i++) {
+            final boolean rules = i == 1;
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(0, dp(4), 0, dp(4));
+            tab.setContentDescription(getString(labels[i]));
+            tab.setFocusable(true);
+            tab.setOnClickListener(view -> selectPage(rules));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(icons[i]);
+            icon.setPadding(dp(20), dp(4), dp(20), dp(4));
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tab.addView(icon, new LinearLayout.LayoutParams(dp(64), dp(32)));
+            TextView label = text(getString(labels[i]), 13, false, R.color.text_secondary);
+            label.setGravity(Gravity.CENTER);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            label.setPadding(0, dp(3), 0, 0);
+            tab.addView(label);
+            tabs[i] = tab;
+            tabIcons[i] = icon;
+            tabLabels[i] = label;
+            navigation.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        root.addView(navigation, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
+        root.requestApplyInsets();
+        selectPage(false);
         renderSwitches();
+    }
+
+    private void selectPage(boolean rules) {
+        rulesSelected = rules;
+        settingsPage.setVisibility(rules ? View.GONE : View.VISIBLE);
+        rulesPage.view.setVisibility(rules ? View.VISIBLE : View.GONE);
+        if (rules && resumed) rulesPage.resume();
+        else rulesPage.pause();
+        for (int i = 0; i < tabs.length; i++) {
+            boolean selected = (i == 1) == rules;
+            tabs[i].setSelected(selected);
+            tabIcons[i].setImageTintList(ColorStateList.valueOf(color(selected ? R.color.primary : R.color.text_secondary)));
+            tabIcons[i].setBackground(selected ? round(R.color.primary_container, dp(18)) : null);
+            tabLabels[i].setTextColor(color(selected ? R.color.primary : R.color.text_secondary));
+            tabLabels[i].setTypeface(Typeface.create(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL));
+        }
     }
 
     private LinearLayout section(LinearLayout page, int label) {

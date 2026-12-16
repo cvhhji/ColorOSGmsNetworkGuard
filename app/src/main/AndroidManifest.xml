@@ -1,4 +1,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="com.gms.networkguard.permission.REQUEST_STATUS" android:protectionLevel="signature" />
+    <uses-permission android:name="com.gms.networkguard.permission.REQUEST_STATUS" />
+    <queries>
+        <package android:name="com.coloros.regservice" />
+        <package android:name="com.oppo.ctautoregist" />
+        <package android:name="com.oplus.olc" />
+        <package android:name="com.mobiletools.systemhelper" />
+        <package android:name="com.coloros.phonemanager" />
+        <package android:name="com.coloros.securityguard" />
+        <package android:name="com.oplus.safecenter" />
+        <package android:name="com.oplus.blacklistapp" />
+        <package android:name="com.ted.number" />
+        <package android:name="com.android.phone" />
+        <package android:name="com.android.incallui" />
+        <package android:name="com.android.server.telecom" />
+        <package android:name="com.oplus.battery" />
+        <package android:name="com.oplus.securitypermission" />
+        <package android:name="com.android.permissioncontroller" />
+        <package android:name="com.android.packageinstaller" />
+    </queries>
     <application
         android:name=".GuardApplication"
         android:allowBackup="false"
@@ -19,5 +39,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <provider android:name=".HookStatusProvider" android:authorities="com.gms.networkguard.hookstatus"
+            android:exported="true" android:directBootAware="true" />
     </application>
 </manifest>
