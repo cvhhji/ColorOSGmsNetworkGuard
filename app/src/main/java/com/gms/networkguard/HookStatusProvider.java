@@ -3,6 +3,7 @@ package com.gms.networkguard;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -13,6 +14,7 @@ import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -24,7 +26,21 @@ import java.util.Arrays;
 public final class HookStatusProvider extends ContentProvider {
     @Override
     public boolean onCreate() {
+        grantReportAccess(getContext());
         return true;
+    }
+
+    static void grantReportAccess(Context context) {
+        for (String target : HookStatus.TARGETS.keySet()) {
+            if ("system".equals(target)) continue;
+            try {
+                context.getPackageManager().getPackageUid(target, 0);
+                context.grantUriPermission(target, HookStatus.URI, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            } catch (IllegalArgumentException | SecurityException error) {
+                Log.w(MainHook.TAG, "status visibility grant failed: " + target + " " + error.getClass().getSimpleName());
+            }
+        }
     }
 
     static SharedPreferences preferences(Context context) {

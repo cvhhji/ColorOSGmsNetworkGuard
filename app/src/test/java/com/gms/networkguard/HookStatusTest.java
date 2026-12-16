@@ -2,7 +2,9 @@ package com.gms.networkguard;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.os.Bundle;
 import android.os.Process;
 import android.provider.Settings;
@@ -86,6 +88,26 @@ public final class HookStatusTest {
         assertFalse(HookStatusProvider.authorized(manager, 10234, "system", "system_server"));
         assertTrue(HookStatusProvider.authorized(manager, Process.SYSTEM_UID, "system", "system_server"));
         assertFalse(HookStatusProvider.authorized(manager, Process.SYSTEM_UID, "system", ReportingTargets.OLC));
+    }
+
+    @Test
+    public void reportVisibilityGrantsOnlyWriteAccessToInstalledTargetsAndContinuesAfterFailure() throws Exception {
+        Context owner = mock(Context.class);
+        PackageManager manager = mock(PackageManager.class);
+        when(owner.getPackageManager()).thenReturn(manager);
+        when(manager.getPackageUid(anyString(), eq(0))).thenThrow(new PackageManager.NameNotFoundException());
+        doReturn(10234).when(manager).getPackageUid(ReportingTargets.REG, 0);
+        doReturn(10130).when(manager).getPackageUid(ReportingTargets.CT, 0);
+        doThrow(new SecurityException("private payload")).when(owner).grantUriPermission(
+                ReportingTargets.REG, HookStatus.URI, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        HookStatusProvider.grantReportAccess(owner);
+        verify(owner).grantUriPermission(ReportingTargets.REG, HookStatus.URI, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        verify(owner).grantUriPermission(ReportingTargets.CT, HookStatus.URI, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        verify(owner, times(2)).grantUriPermission(anyString(), any(), anyInt());
+        ProviderInfo declared = context.getPackageManager().resolveContentProvider(HookStatus.URI.getAuthority(), 0);
+        assertNotNull(declared);
+        assertTrue(declared.grantUriPermissions);
+        assertTrue(declared.directBootAware);
     }
 
     @Test

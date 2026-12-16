@@ -40,6 +40,6 @@
             </intent-filter>
         </activity>
         <provider android:name=".HookStatusProvider" android:authorities="com.gms.networkguard.hookstatus"
-            android:exported="true" android:directBootAware="true" />
+            android:exported="true" android:directBootAware="true" android:grantUriPermissions="true" />
     </application>
 </manifest>
