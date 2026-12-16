@@ -5,6 +5,8 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 
 final class RuleStatus {
     boolean loaded;
@@ -12,6 +14,9 @@ final class RuleStatus {
     boolean previous;
     long hits;
     long errors;
+    boolean rulesReported;
+    final Set<String> rules = new HashSet<>();
+    final Set<String> installed = new HashSet<>();
     final List<JSONObject> sources = new ArrayList<>();
 
     static RuleStatus read(String target, JSONArray records, int version) {
@@ -27,6 +32,16 @@ final class RuleStatus {
             state.current = true;
             state.loaded |= record.optBoolean("loaded") && (target.equals(record.optString("origin"))
                     || HookStatus.TELECOM.equals(target) && "system".equals(record.optString("origin")));
+            if (target.equals(record.optString("origin"))
+                    || HookStatus.TELECOM.equals(target) && "system".equals(record.optString("origin"))) {
+                JSONArray rules = record.optJSONArray("rules");
+                JSONArray installed = record.optJSONArray("installed");
+                if (rules != null && installed != null) {
+                    state.rulesReported = true;
+                    for (int j = 0; j < rules.length(); j++) state.rules.add(rules.optString(j));
+                    for (int j = 0; j < installed.length(); j++) state.installed.add(installed.optString(j));
+                }
+            }
             state.hits += record.optLong("hits");
             state.errors += record.optLong("errors");
         }

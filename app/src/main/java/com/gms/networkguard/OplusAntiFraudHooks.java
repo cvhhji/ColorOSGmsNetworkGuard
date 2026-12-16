@@ -89,7 +89,7 @@ final class OplusAntiFraudHooks {
                 Method method = callback.getDeclaredMethod("onConnectionEvent",
                         android.telecom.Call.class, String.class, Bundle.class);
                 require(method, void.class, false);
-                module.hook(method).setId("disable-incallui-antifraud-events")
+                module.rule(method).setId("disable-incallui-antifraud-events")
                         .intercept(inCallEventHook());
                 count++;
             } catch (Throwable error) {
@@ -116,7 +116,7 @@ final class OplusAntiFraudHooks {
             try {
                 Method method = owner.getDeclaredMethod("A", Context.class, String.class, int.class, int.class);
                 require(method, boolean.class, true);
-                module.hook(method).setId("disable-suspected-fraud-number-rule")
+                module.rule(method).setId("disable-suspected-fraud-number-rule")
                         .intercept(fraudNumberHook());
                 count++;
             } catch (Throwable error) {
@@ -170,7 +170,7 @@ final class OplusAntiFraudHooks {
             try {
                 Method method = events.getDeclaredMethod("call", String.class, String.class, Bundle.class);
                 require(method, Bundle.class, false);
-                module.hook(method).setId("disable-securityguard-antifraud-provider-actions")
+                module.rule(method).setId("disable-securityguard-antifraud-provider-actions")
                         .intercept(securityEventHook());
                 count++;
             } catch (Throwable error) {
@@ -201,7 +201,7 @@ final class OplusAntiFraudHooks {
         try {
             Method method = owner.getDeclaredMethod(name, arguments);
             if (method.getReturnType() != result) throw new NoSuchMethodException(method.toGenericString());
-            module.hook(method).setId("oplus-antifraud-" + owner.getName() + "-" + name)
+            module.rule(method).setId("oplus-antifraud-" + owner.getName() + "-" + name)
                     .intercept(module.guard(feature, chain -> {
                         module.info("blocked Oplus anti-fraud " + owner.getName() + "#" + name);
                         return result == Bundle.class ? new Bundle() : blocked;
@@ -217,7 +217,7 @@ final class OplusAntiFraudHooks {
         try {
             Method method = owner.getDeclaredMethod(name, arguments);
             if (method.getReturnType() != void.class) throw new NoSuchMethodException(method.toGenericString());
-            module.hook(method).setId("hide-antifraud-preferences-" + owner.getName() + "-" + name)
+            module.rule(method).setId("hide-antifraud-preferences-" + owner.getName() + "-" + name)
                     .intercept(preferenceHook(keys));
             return 1;
         } catch (Throwable error) {

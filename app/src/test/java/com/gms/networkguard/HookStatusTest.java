@@ -205,6 +205,37 @@ public final class HookStatusTest {
         assertFalse(missing.loaded);
     }
 
+    @Test
+    public void successfulRuleSetsAreDeduplicatedAcrossProcessesAndExcludeOldOrSystemOnlyReports() throws Exception {
+        JSONArray records = new JSONArray();
+        records.put(new JSONObject().put("target", ReportingTargets.REG).put("origin", ReportingTargets.REG)
+                .put("code", 71).put("rules", new JSONArray(List.of("a", "b"))).put("installed", new JSONArray(List.of("a"))));
+        records.put(new JSONObject().put("target", ReportingTargets.REG).put("origin", ReportingTargets.REG)
+                .put("code", 71).put("rules", new JSONArray(List.of("b", "c"))).put("installed", new JSONArray(List.of("b", "c"))));
+        records.put(new JSONObject().put("target", ReportingTargets.REG).put("origin", "system")
+                .put("code", 71).put("rules", new JSONArray(List.of("system-rule"))).put("installed", new JSONArray(List.of("system-rule"))));
+        records.put(new JSONObject().put("target", ReportingTargets.REG).put("origin", ReportingTargets.REG)
+                .put("code", 70).put("rules", new JSONArray(List.of("old-rule"))).put("installed", new JSONArray(List.of("old-rule"))));
+        RuleStatus state = RuleStatus.read(ReportingTargets.REG, records, 71);
+        assertTrue(state.rulesReported);
+        assertEquals(3, state.rules.size());
+        assertEquals(3, state.installed.size());
+    }
+
+    @Test
+    public void providerRejectsInstalledRuleIdsThatWereNotAttempted() throws Exception {
+        ShadowBinder.setCallingUid(Process.SYSTEM_UID);
+        Bundle valid = record(10, 1, 1, 0);
+        valid.putString("target", HookStatus.TELECOM);
+        valid.putStringArrayList("rules", new ArrayList<>(List.of("a".repeat(64), "b".repeat(64))));
+        valid.putStringArrayList("installed", new ArrayList<>(List.of("a".repeat(64))));
+        submit(valid);
+        assertEquals(2, HookStatusProvider.read(context).getJSONObject(0).getJSONArray("rules").length());
+        valid.putStringArrayList("installed", new ArrayList<>(List.of("c".repeat(64))));
+        assertThrows(IllegalArgumentException.class, () -> submit(valid));
+        assertEquals(1, HookStatusProvider.read(context).getJSONObject(0).getJSONArray("installed").length());
+    }
+
     private Bundle record(int pid, long started, long sequence, long hits) {
         Bundle record = new Bundle();
         record.putString("target", ReportingTargets.OLC);

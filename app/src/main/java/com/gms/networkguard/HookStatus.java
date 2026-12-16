@@ -15,6 +15,8 @@ import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +27,9 @@ final class HookStatus {
     static final Map<String, String> TARGETS = new LinkedHashMap<>();
     private static final Pattern HOOKS = Pattern.compile("\\bhooks=(\\d+)");
     private final Map<String, Bundle> reports = new LinkedHashMap<>();
+    private final Map<String, Set<String>> rules = new LinkedHashMap<>();
+    private final Map<String, Set<String>> installed = new LinkedHashMap<>();
+    private final ThreadLocal<String> registration = new ThreadLocal<>();
     private String process;
     private String origin;
     private boolean pending;
@@ -67,6 +72,31 @@ final class HookStatus {
 
     synchronized void packageReady(String pkg) {
         if (origin == null && TARGETS.containsKey(pkg)) origin = pkg;
+    }
+
+    void beginRegistration(String pkg) {
+        if (TARGETS.containsKey(pkg)) registration.set(pkg);
+    }
+
+    void endRegistration() {
+        registration.remove();
+    }
+
+    synchronized String registrationTarget() {
+        String target = registration.get();
+        return target == null ? origin : target;
+    }
+
+    synchronized void rule(String target, String key, boolean success) {
+        if (origin == null || !TARGETS.containsKey(target)) return;
+        boolean changed = rules.computeIfAbsent(target, value -> new LinkedHashSet<>()).add(key);
+        if (success) changed |= installed.computeIfAbsent(target, value -> new LinkedHashSet<>()).add(key);
+        if (!changed) return;
+        sequence++;
+        Bundle report = report(target);
+        report.putBoolean("loaded", report.getBoolean("loaded") || success);
+        report.putLong("sequence", sequence);
+        requestFlush();
     }
 
     synchronized void record(String message, Throwable error) {
@@ -127,7 +157,14 @@ final class HookStatus {
 
     synchronized ArrayList<Bundle> snapshot() {
         ArrayList<Bundle> result = new ArrayList<>();
-        for (Bundle report : reports.values()) result.add(new Bundle(report));
+        for (Map.Entry<String, Bundle> entry : reports.entrySet()) {
+            Bundle report = new Bundle(entry.getValue());
+            if (rules.containsKey(entry.getKey())) {
+                report.putStringArrayList("rules", new ArrayList<>(rules.get(entry.getKey())));
+                report.putStringArrayList("installed", new ArrayList<>(installed.getOrDefault(entry.getKey(), java.util.Collections.emptySet())));
+            }
+            result.add(report);
+        }
         return result;
     }
 

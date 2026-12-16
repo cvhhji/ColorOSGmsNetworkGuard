@@ -23,13 +23,13 @@ final class RegServiceVisibilityHooks {
             Class<?> owner = Class.forName("com.android.server.pm.OplusPackageManagerServiceEx", false, loader);
             Method method = owner.getDeclaredMethod("needHideApp", String.class, boolean.class, boolean.class);
             if (method.getReturnType() != boolean.class) throw new NoSuchMethodException(method.toGenericString());
-            module.hook(method).setId("regservice-management-visibility").intercept(visibilityHook());
+            module.rule(method).setId("regservice-management-visibility").intercept(visibilityHook());
             hooks++;
             Class<?> extension = Class.forName("com.android.server.pm.PackageManagerServiceExtImpl", false, loader);
             for (String name : new String[]{"filterPackageInComputerEngineGIPB", "filterApplicationInfoInGIALI"}) {
                 Method filter = extension.getDeclaredMethod(name, String.class, boolean.class);
                 if (filter.getReturnType() != boolean.class) throw new NoSuchMethodException(filter.toGenericString());
-                module.hook(filter).setId("regservice-management-" + name).intercept(visibilityHook());
+                module.rule(filter).setId("regservice-management-" + name).intercept(visibilityHook());
                 hooks++;
                 if (module.deoptimize(filter)) deoptimized++;
             }

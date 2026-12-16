@@ -26,7 +26,7 @@ final class NumberRecognitionHooks {
             Class<?> target = Class.forName("com.oplus.nationalantifraud.a", false, loader);
             for (Method method : target.getDeclaredMethods()) {
                 if (!isModuleMethod(method)) continue;
-                module.hook(method).setId("disable-number-recognition-antifraud-" + method.getName())
+                module.rule(method).setId("disable-number-recognition-antifraud-" + method.getName())
                         .intercept(moduleHook(method));
                 moduleCount++;
             }
@@ -38,7 +38,7 @@ final class NumberRecognitionHooks {
                     Class.forName("com.oplus.nationalantifraud.a", false, loader));
             Method onCreate = Class.forName("com.ted.number.TedNumberApplication", false, loader)
                     .getMethod("onCreate");
-            module.hook(onCreate).setId("number-recognition-antifraud-schedule-lifecycle")
+            module.rule(onCreate).setId("number-recognition-antifraud-schedule-lifecycle")
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         if (MainHook.NUMBER_RECOGNITION.equals(Application.getProcessName())) {
@@ -55,7 +55,7 @@ final class NumberRecognitionHooks {
                     "com.oplus.nationalantifraud.parse.ParseJobService", false, loader);
             for (Method method : target.getDeclaredMethods()) {
                 if (!isJobMethod(method)) continue;
-                module.hook(method).setId("disable-number-recognition-antifraud-job-" + method.getName())
+                module.rule(method).setId("disable-number-recognition-antifraud-job-" + method.getName())
                         .intercept(module.guard(Feature.ANTI_FRAUD, chain -> {
                             module.info("blocked NumberRecognition anti-fraud job " + method.getName());
                             return false;
@@ -69,7 +69,7 @@ final class NumberRecognitionHooks {
             Class<?> target = Class.forName("x4.a", false, loader);
             for (Method method : target.getDeclaredMethods()) {
                 if (!isUpdaterMethod(method)) continue;
-                module.hook(method).setId("disable-number-recognition-antifraud-update")
+                module.rule(method).setId("disable-number-recognition-antifraud-update")
                         .intercept(module.guard(Feature.ANTI_FRAUD, chain -> {
                             module.info("blocked NumberRecognition anti-fraud updater");
                             return null;

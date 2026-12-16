@@ -170,6 +170,9 @@ final class RuleStatusPage {
             statusRow.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
             card.addView(statusRow);
             if (state.current) {
+                card.addView(text(state.rulesReported
+                        ? activity.getString(R.string.rule_status_hooks, state.installed.size(), state.rules.size())
+                        : activity.getString(R.string.rule_status_hooks_pending), 14, false, R.color.text_secondary));
                 card.addView(text(activity.getString(R.string.rule_status_hits, state.hits), 14, false, R.color.text_secondary));
                 if (state.hits == 0 || disabled) addReason(card, target.getKey(), state);
                 card.addView(text(activity.getString(R.string.rule_status_errors, state.errors), 14, false,

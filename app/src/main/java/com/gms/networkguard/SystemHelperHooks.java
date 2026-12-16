@@ -84,7 +84,7 @@ final class SystemHelperHooks {
         try {
             Method method = Class.forName(owner, false, loader).getDeclaredMethod(name, arguments);
             if (!signature(method, result, arguments)) throw new NoSuchMethodException(method.toGenericString());
-            module.hook(method).setId("block-systemhelper-" + owner + "-" + name).intercept(hooker);
+            module.rule(method).setId("block-systemhelper-" + owner + "-" + name).intercept(hooker);
             count++;
         } catch (Throwable error) {
             module.err("SystemHelper " + owner + "#" + name, error);

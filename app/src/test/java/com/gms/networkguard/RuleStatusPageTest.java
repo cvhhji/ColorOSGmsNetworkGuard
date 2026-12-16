@@ -112,6 +112,24 @@ public final class RuleStatusPageTest {
         }
     }
 
+    @Test
+    public void hookRatioAndInterceptionCountAreDisplayedSeparately() throws Exception {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+            Activity activity = controller.get();
+            RuleStatusPage page = new RuleStatusPage(activity);
+            JSONArray records = new JSONArray().put(new JSONObject().put("target", ReportingTargets.REG)
+                    .put("origin", ReportingTargets.REG).put("code", BuildConfig.VERSION_CODE).put("loaded", true)
+                    .put("rules", new JSONArray(List.of("a", "b", "c"))).put("installed", new JSONArray(List.of("a", "b")))
+                    .put("hits", 25));
+            ReflectionHelpers.callInstanceMethod(page, "render", ReflectionHelpers.ClassParameter.from(JSONArray.class, records));
+            List<TextView> texts = new ArrayList<>();
+            collect(ReflectionHelpers.getField(page, "rows"), texts);
+            assertTrue(texts.stream().anyMatch(value -> value.getText().toString().equals("成功挂接 Hook 2/3 条")));
+            assertTrue(texts.stream().anyMatch(value -> value.getText().toString().equals("拦截命中 25 次")));
+            capture(activity, page, "rule-status-hook-ratio");
+        }
+    }
+
     private static void collect(View root, List<TextView> values) {
         if (root instanceof TextView) values.add((TextView) root);
         if (root instanceof ViewGroup) {

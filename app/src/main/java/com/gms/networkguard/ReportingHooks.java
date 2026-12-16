@@ -233,7 +233,7 @@ final class ReportingHooks {
     }
 
     private void hook(Method method, Hooker hooker) {
-        module.hook(method).setId("block-reporting-" + method.getDeclaringClass().getName() + "-"
+        module.rule(method).setId("block-reporting-" + method.getDeclaringClass().getName() + "-"
                 + method.getName() + "-" + Integer.toHexString(method.toGenericString().hashCode())).intercept(hooker);
         count++;
     }

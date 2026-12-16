@@ -40,7 +40,7 @@ final class SystemStateVisibilityHooks {
                 boolean slice = method.getReturnType().getName()
                         .equals("android.content.pm.ParceledListSlice");
                 if (!list && !slice) continue;
-                module.hook(method).setId("hide-system-accessibility-list-"
+                module.rule(method).setId("hide-system-accessibility-list-"
                                 + method.toGenericString().hashCode())
                         .intercept(chain -> {
                             boolean hide = (maskForCaller(Binder.getCallingUid())
@@ -69,7 +69,7 @@ final class SystemStateVisibilityHooks {
                 if (method.getName().equals("call") && method.getParameterCount() == 3
                         && method.getReturnType() == Bundle.class) {
                     if (!SETTINGS_HOOKS.add(method)) continue;
-                    module.hook(method).setId("hide-system-settings-call")
+                    module.rule(method).setId("hide-system-settings-call")
                             .intercept(chain -> {
                                 String operation = (String) chain.getArg(0);
                                 String key = (String) chain.getArg(1);
@@ -91,7 +91,7 @@ final class SystemStateVisibilityHooks {
                         && method.getParameterTypes()[0] == Uri.class
                         && Cursor.class.isAssignableFrom(method.getReturnType())) {
                     if (!SETTINGS_HOOKS.add(method)) continue;
-                    module.hook(method).setId("hide-system-settings-query")
+                    module.rule(method).setId("hide-system-settings-query")
                             .intercept(chain -> {
                                 Uri uri = (Uri) chain.getArg(0);
                                 List<String> path = uri.getPathSegments();
@@ -150,7 +150,7 @@ final class SystemStateVisibilityHooks {
             if (!SETTINGS_HOOKS.add(export)) return;
             SettingsCacheInvalidator invalidator = new SettingsCacheInvalidator(increment);
             boolean perKey = export.getParameterCount() == 3;
-            module.hook(export).setId("refresh-system-settings-cache").intercept(chain -> {
+            module.rule(export).setId("refresh-system-settings-cache").intercept(chain -> {
                 Object result = chain.proceed();
                 invalidator.record(chain.getThisObject(), (Number) chain.getArg(1),
                         perKey ? (String) chain.getArg(2) : null);

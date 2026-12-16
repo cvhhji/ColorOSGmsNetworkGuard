@@ -23,6 +23,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 
 public final class HookStatusProvider extends ContentProvider {
     @Override
@@ -112,6 +113,16 @@ public final class HookStatusProvider extends ContentProvider {
                         && record.getBoolean("loaded"));
                 data.put("hits", record.getLong("hits"));
                 data.put("errors", record.getLong("errors"));
+                ArrayList<String> rules = record.getStringArrayList("rules");
+                ArrayList<String> installed = record.getStringArrayList("installed");
+                if (rules != null || installed != null) {
+                    if (rules == null || installed == null || rules.size() > 512 || installed.size() > 512
+                            || !new HashSet<>(rules).containsAll(installed)) throw new IllegalArgumentException("Invalid rule counts");
+                    for (String key : rules) if (key == null || !key.matches("[0-9a-f]{64}"))
+                        throw new IllegalArgumentException("Invalid rule identity");
+                    data.put("rules", new JSONArray(rules));
+                    data.put("installed", new JSONArray(installed));
+                }
                 data.put("received", System.currentTimeMillis());
                 data.put("elapsed", SystemClock.elapsedRealtime());
                 String key = target + "|" + origin + "|" + process;

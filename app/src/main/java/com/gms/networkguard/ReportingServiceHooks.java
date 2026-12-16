@@ -31,7 +31,7 @@ final class ReportingServiceHooks {
                 if (!module.hasIntentParameter(method) || !((method.getName().equals("startServiceLocked")
                         && method.getReturnType() == ComponentName.class)
                         || (method.getName().equals("bindServiceLocked") && method.getReturnType() == int.class))) continue;
-                module.hook(method).setId("reporting-service-request-" + method.getName() + "-" + method.getParameterCount())
+                module.rule(method).setId("reporting-service-request-" + method.getName() + "-" + method.getParameterCount())
                         .intercept(module.guard(Feature.BLOCK_REPORTING, chain -> {
                             int depth = starts.get();
                             starts.set(depth + 1);
@@ -49,7 +49,7 @@ final class ReportingServiceHooks {
             for (Method method : owner.getDeclaredMethods()) {
                 if (!method.getName().equals("retrieveServiceLocked")
                         || method.getReturnType() != result || !module.hasIntentParameter(method)) continue;
-                module.hook(method).setId("block-reporting-service-" + method.getParameterCount())
+                module.rule(method).setId("block-reporting-service-" + method.getParameterCount())
                         .intercept(chain -> starts.get() > 0 ? lookup.intercept(chain) : chain.proceed());
                 count++;
             }

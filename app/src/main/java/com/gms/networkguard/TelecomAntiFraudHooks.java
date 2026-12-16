@@ -46,19 +46,19 @@ final class TelecomAntiFraudHooks {
             }
             int count = 0;
             try {
-                module.hook(methods[0]).setId("disable-telecom-antifraud-center-call-intercept")
+                module.rule(methods[0]).setId("disable-telecom-antifraud-center-call-intercept")
                         .intercept(module.guard(Feature.ANTI_FRAUD, chain -> {
                             module.info("prevented Telecom anti-fraud-center call interception");
                             return null;
                         }));
                 count++;
-                module.hook(methods[1]).setId("disable-telecom-antifraud-sequence-support")
+                module.rule(methods[1]).setId("disable-telecom-antifraud-sequence-support")
                         .intercept(module.guard(Feature.ANTI_FRAUD, chain -> {
                             module.info("blocked Telecom anti-fraud sequence support");
                             return Boolean.FALSE;
                         }));
                 count++;
-                module.hook(methods[2]).setId("disable-telecom-ai-antifraud-events").intercept(eventHook());
+                module.rule(methods[2]).setId("disable-telecom-ai-antifraud-events").intercept(eventHook());
                 count++;
             } catch (Throwable error) {
                 module.err("Telecom anti-fraud profile " + profile[0], error);
