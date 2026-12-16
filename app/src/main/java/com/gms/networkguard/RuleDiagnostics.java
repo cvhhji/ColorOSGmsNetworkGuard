@@ -41,6 +41,9 @@ final class RuleDiagnostics {
                         PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.MATCH_UNINSTALLED_PACKAGES);
                 state.installed = (app.flags & ApplicationInfo.FLAG_INSTALLED) != 0;
                 state.enabled = app.enabled;
+                int enabledSetting = context.getPackageManager().getApplicationEnabledSetting(app.packageName);
+                if (enabledSetting != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+                    state.enabled = enabledSetting == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
                 if (targets != null) {
                     state.running = false;
                     for (HookedTarget target : targets) {

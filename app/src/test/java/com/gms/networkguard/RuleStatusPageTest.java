@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -88,6 +89,26 @@ public final class RuleStatusPageTest {
             assertTrue(index >= 0);
             assertEquals(activity.getString(R.string.rule_reason_zero_settings), texts.get(index + 1).getText().toString());
             capture(activity, page, "rule-status-zero-reason");
+        }
+    }
+
+    @Test
+    public void disabledAppWithEarlierHitsStillShowsDisabledLabelAndExplanation() throws Exception {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).create()) {
+            Activity activity = controller.get();
+            RuleStatusPage page = new RuleStatusPage(activity);
+            RuleDiagnostics disabled = new RuleDiagnostics();
+            disabled.enabled = false;
+            ReflectionHelpers.setField(page, "diagnostics", Map.of(ReportingTargets.REG, disabled));
+            JSONArray records = new JSONArray().put(new JSONObject().put("target", ReportingTargets.REG)
+                    .put("origin", ReportingTargets.REG).put("code", BuildConfig.VERSION_CODE).put("loaded", true).put("hits", 6));
+            ReflectionHelpers.callInstanceMethod(page, "render", ReflectionHelpers.ClassParameter.from(JSONArray.class, records));
+            List<TextView> texts = new ArrayList<>();
+            collect(ReflectionHelpers.getField(page, "rows"), texts);
+            assertTrue(texts.stream().anyMatch(value -> value.getText().toString().equals(activity.getString(R.string.rule_status_disabled))));
+            assertTrue(texts.stream().anyMatch(value -> value.getText().toString().equals("拦截命中 6 次")));
+            assertTrue(texts.stream().anyMatch(value -> value.getText().toString().equals(activity.getString(R.string.rule_reason_disabled))));
+            capture(activity, page, "rule-status-disabled-with-hits");
         }
     }
 

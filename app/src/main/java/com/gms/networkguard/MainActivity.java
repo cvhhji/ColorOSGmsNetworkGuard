@@ -112,6 +112,7 @@ public final class MainActivity extends Activity {
         blocked = false;
         pending.clear();
         refresh();
+        rulesPage.refresh();
     }
 
     private void buildPage() {

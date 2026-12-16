@@ -6,6 +6,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowBinder;
 
+import java.lang.reflect.Method;
+
 import io.github.libxposed.api.XposedInterface.Chain;
 
 import static org.junit.Assert.*;
@@ -29,7 +31,9 @@ public final class RegServiceVisibilityHooksTest {
     @Test
     public void shellCanSeeOnlyRegServiceAndOtherPackagesKeepOriginalFiltering() throws Throwable {
         ShadowBinder.setCallingUid(2000);
-        RegServiceVisibilityHooks hooks = new RegServiceVisibilityHooks(new MainHook());
+        MainHook module = spy(new MainHook());
+        doNothing().when(module).info(anyString());
+        RegServiceVisibilityHooks hooks = new RegServiceVisibilityHooks(module);
         for (String pkg : new String[]{ReportingTargets.REG, ReportingTargets.OLC, "private.hidden.package", null}) {
             Chain chain = mock(Chain.class);
             when(chain.getArg(0)).thenReturn(pkg);
@@ -38,5 +42,24 @@ public final class RegServiceVisibilityHooksTest {
             assertEquals(!exception, hooks.visibilityHook().intercept(chain));
             verify(chain, times(exception ? 0 : 1)).proceed();
         }
+    }
+
+    @Test
+    public void deoptimizationIsLimitedToExactPackageEnumerationCallers() {
+        int selected = 0;
+        for (Method method : Enumeration.class.getDeclaredMethods()) {
+            boolean expected = method.getName().startsWith("getInstalled") && method.getParameterTypes()[0] == long.class;
+            assertEquals(expected, RegServiceVisibilityHooks.enumerationCaller(method));
+            if (expected) selected++;
+        }
+        assertEquals(3, selected);
+    }
+
+    public abstract static class Enumeration {
+        public abstract Object getInstalledPackages(long flags, int user);
+        public abstract Object getInstalledPackagesBody(long flags, int user, int uid);
+        public abstract Object getInstalledApplications(long flags, int user, int uid, boolean force);
+        public abstract Object getInstalledPackages(int flags, int user);
+        public abstract Object queryIntentActivities(long flags, int user);
     }
 }
