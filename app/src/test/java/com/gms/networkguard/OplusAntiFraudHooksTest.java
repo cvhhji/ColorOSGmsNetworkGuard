@@ -9,6 +9,9 @@ import org.robolectric.util.ReflectionHelpers;
 import android.os.Bundle;
 
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 import io.github.libxposed.api.XposedInterface.Chain;
@@ -33,6 +36,28 @@ public final class OplusAntiFraudHooksTest {
         GuardConfig config = ReflectionHelpers.getField(module, "config");
         config.bind(preferences.preferences);
         hooks = new OplusAntiFraudHooks(module);
+    }
+
+    @Test
+    public void missing302ProfilesDoNotFallBackToObsoleteRomClasses() {
+        List<String> requested = new ArrayList<>();
+        ClassLoader loader = new ClassLoader(null) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                requested.add(name);
+                throw new ClassNotFoundException(name);
+            }
+        };
+        hooks.phoneManager(loader);
+        hooks.phoneSettings(loader);
+        hooks.blacklist(loader);
+        hooks.securityGuard(loader);
+        assertEquals(Arrays.asList("o32", "com.android.phone.OplusCallFeaturesSetting$a",
+                "I4.f", "com.oplus.blacklistapp.callintercept.settings.J", "p", "j6",
+                "com.oplus.securityguard.antifraud.data.collection.AppSwitchNotifyProvider",
+                "com.oplus.securityguard.data.SecurityEventProvider"), requested);
+        assertArrayEquals(new String[]{"q", "r", "H", "y0", "s", "D"},
+                OplusAntiFraudHooks.MANAGER_302);
     }
 
     @Test

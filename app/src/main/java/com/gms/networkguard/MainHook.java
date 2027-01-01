@@ -46,7 +46,6 @@ public final class MainHook extends XposedModule {
     ));
 
     static final String[] ANDROID_ANTI_FRAUD_FLAG_CLASSES = {
-            "android.permission.flags.Flags",
             "android.permission.jarjar.android.permission.flags.Flags",
             "com.android.internal.hidden_from_bootclasspath.android.permission.flags.Flags"
     };
@@ -1019,8 +1018,7 @@ public final class MainHook extends XposedModule {
     void hookNms(ClassLoader cl) {
         String[] classes = {
                 "com.android.server.NetworkManagementService",
-                "com.android.server.net.NetworkPolicyManagerService",
-                "com.android.server.net.NetworkPolicyManagerService$NetworkPolicyManagerInternalImpl"
+                "com.android.server.net.NetworkPolicyManagerService"
         };
         for (String className : classes) {
             try {
@@ -1050,7 +1048,7 @@ public final class MainHook extends XposedModule {
     }
 
     static boolean uidFirewallMethod(Method method) {
-        return (method.getName().equals("setUidFirewallRule") || method.getName().equals("setUidFirewallRuleUL")
+        return (method.getName().equals("setUidFirewallRuleUL")
                 || method.getName().equals("setFirewallUidRule"))
                 && method.getReturnType() == void.class
                 && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, int.class, int.class});

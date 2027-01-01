@@ -19,11 +19,9 @@ import static org.mockito.Mockito.*;
 @Config(sdk = 35)
 public final class TelecomAntiFraudHooksTest {
     @Test
-    public void bothKnownProfilesKeepExactClassAndEventMappings() {
+    public void only302ProfileKeepsExactClassAndEventMappings() {
         assertArrayEquals(new String[]{"com.android.server.telecom.t5", "com.android.server.telecom.oplus.o1",
-                "com.android.server.telecom.c2", "v3"}, TelecomAntiFraudHooks.PROFILES[0]);
-        assertArrayEquals(new String[]{"com.android.server.telecom.p5", "com.android.server.telecom.oplus.m1",
-                "com.android.server.telecom.z1", "t3"}, TelecomAntiFraudHooks.PROFILES[1]);
+                "com.android.server.telecom.c2", "v3"}, TelecomAntiFraudHooks.PROFILE);
     }
 
     @Test

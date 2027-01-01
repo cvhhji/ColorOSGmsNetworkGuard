@@ -276,6 +276,10 @@ public final class NetworkProtectionHooksTest {
 
     @Test
     public void socketWhitelistAndNmsMatchingAreExactAndCauseIsNeverTreatedAsUid() throws Exception {
+        assertArrayEquals(new String[]{
+                "android.permission.jarjar.android.permission.flags.Flags",
+                "com.android.internal.hidden_from_bootclasspath.android.permission.flags.Flags"
+        }, MainHook.ANDROID_ANTI_FRAUD_FLAG_CLASSES);
         assertTrue(MainHook.oAppSocketMethod(Api.class.getMethod("destroySocket", int.class)));
         assertTrue(MainHook.oAppSocketMethod(Api.class.getMethod("destroySocketForProc", int.class, int.class)));
         assertFalse(MainHook.oAppSocketMethod(Api.class.getMethod("forceStopNetDisbaleWhitelist", int.class)));
@@ -287,6 +291,7 @@ public final class NetworkProtectionHooksTest {
         assertTrue(MainHook.meteredPolicyMethod(Api.class.getMethod("setUidPolicy", int.class, int.class)));
         assertFalse(MainHook.meteredPolicyMethod(Api.class.getMethod("setUidPolicy", int.class, long.class)));
         assertTrue(MainHook.uidFirewallMethod(Api.class.getMethod("setUidFirewallRuleUL", int.class, int.class, int.class)));
+        assertFalse(MainHook.uidFirewallMethod(Api.class.getMethod("setUidFirewallRule", int.class, int.class, int.class)));
         assertTrue(MainHook.uidFirewallMethod(Api.class.getMethod("setFirewallUidRule", int.class, int.class, int.class)));
         assertFalse(MainHook.uidFirewallMethod(Api.class.getMethod("setFirewallUidRule", int.class, long.class, int.class)));
         assertFalse(MainHook.uidFirewallMethod(Api.class.getMethod("setUidFirewallRuleUL", int.class, long.class, int.class)));
@@ -313,6 +318,7 @@ public final class NetworkProtectionHooksTest {
         public abstract void setUidPolicy(int uid, int policy);
         public abstract void setUidPolicy(int uid, long policy);
         public abstract void setUidFirewallRuleUL(int chain, int uid, int rule);
+        public abstract void setUidFirewallRule(int chain, int uid, int rule);
         public abstract void setUidFirewallRuleUL(int chain, long uid, int rule);
         public abstract void setFirewallUidRule(int chain, int uid, int rule);
         public abstract void setFirewallUidRule(int chain, long uid, int rule);

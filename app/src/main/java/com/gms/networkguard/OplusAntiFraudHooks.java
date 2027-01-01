@@ -13,13 +13,7 @@ import io.github.libxposed.api.XposedInterface.Hooker;
 
 final class OplusAntiFraudHooks {
     static final String[] PHONE_KEYS = {"oplus_ai_voice_detect", "voice_anti_fraud_detect"};
-    static final String[] MANAGER_301 = {"q", "r", "H", "y0", "s", "D"};
-    private static final String[] MANAGER_LEGACY = {
-            "isAIVoiceDetectSupport", "isAiFraudDetectSupport", "isDeepfakeFaceDetectSupport",
-            "isIntelligentAntiFraudFullySupported", "isSupportAntiFraudSequence",
-            "isSupportCrossSceneFraud", "isSupportSecurePayFraudSeq", "isAiVoiceSwitchOn",
-            "isAntiFraudSeqSwitchOn", "isSmartAntiFraudSwitchOn", "isFraudReportSupport"
-    };
+    static final String[] MANAGER_302 = {"q", "r", "H", "y0", "s", "D"};
     private final MainHook module;
     private final Map<Object, Boolean> hidden = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -28,25 +22,23 @@ final class OplusAntiFraudHooks {
     }
 
     void phoneManager(ClassLoader loader) {
-        Class<?> owner = profile(loader, "o32", "com.oplus.phonemanager.common.feature.FeatureOption");
+        Class<?> owner = profile(loader, "o32");
         int count = 0;
         if (owner != null) {
-            for (String name : owner.getName().equals("o32") ? MANAGER_301 : MANAGER_LEGACY) {
+            for (String name : MANAGER_302) {
                 count += install(owner, name, boolean.class, MainHook.phoneManagerFeatureControl(name), false);
             }
-            if (owner.getName().equals("o32")) {
-                Class<?> link = profile(loader, "com.oplus.phonemanager.common.feature.UtfsFeature");
-                if (link != null) {
-                    count += install(link, "a", boolean.class, Feature.ANTI_FRAUD, false);
-                    count += install(link, "b", boolean.class, Feature.ANTI_FRAUD, false);
-                }
-                Class<?> scan = profile(loader,
-                        "com.oplus.phonemanager.examination.scanmodule.AiFraudDetectScanable");
-                if (scan != null) {
-                    count += install(scan, "isEnable", boolean.class, Feature.HIDE_FRAUD_ENTRIES, false);
-                    count += install(scan, "canSendNotification", boolean.class,
-                            Feature.HIDE_FRAUD_ENTRIES, false, Context.class);
-                }
+            Class<?> link = profile(loader, "com.oplus.phonemanager.common.feature.UtfsFeature");
+            if (link != null) {
+                count += install(link, "a", boolean.class, Feature.ANTI_FRAUD, false);
+                count += install(link, "b", boolean.class, Feature.ANTI_FRAUD, false);
+            }
+            Class<?> scan = profile(loader,
+                    "com.oplus.phonemanager.examination.scanmodule.AiFraudDetectScanable");
+            if (scan != null) {
+                count += install(scan, "isEnable", boolean.class, Feature.HIDE_FRAUD_ENTRIES, false);
+                count += install(scan, "canSendNotification", boolean.class,
+                        Feature.HIDE_FRAUD_ENTRIES, false, Context.class);
             }
         }
         module.info("PhoneManager anti-fraud hooks=" + count
@@ -54,20 +46,12 @@ final class OplusAntiFraudHooks {
     }
 
     void phoneSettings(ClassLoader loader) {
-        Class<?> owner = profile(loader, "com.android.phone.OplusCallFeaturesSetting$a",
-                "com.android.phone.OplusCallFeaturesSetting$OplusCallFeaturesSettingFragment");
+        Class<?> owner = profile(loader, "com.android.phone.OplusCallFeaturesSetting$a");
         int count = 0;
         if (owner != null) {
-            if (owner.getName().endsWith("$a")) {
-                count += preferenceHook(owner, "onCreate", PHONE_KEYS, Bundle.class);
-                count += preferenceHook(owner, "onResume", PHONE_KEYS);
-                count += preferenceHook(owner, "n0", PHONE_KEYS);
-            } else {
-                count += install(owner, "showAIAntiFraudPreference", void.class,
-                        Feature.HIDE_FRAUD_ENTRIES, null);
-                count += install(owner, "isShowAIVoiceDetectionToggle", Boolean.class,
-                        Feature.HIDE_FRAUD_ENTRIES, Boolean.FALSE);
-            }
+            count += preferenceHook(owner, "onCreate", PHONE_KEYS, Bundle.class);
+            count += preferenceHook(owner, "onResume", PHONE_KEYS);
+            count += preferenceHook(owner, "n0", PHONE_KEYS);
         }
         module.info("Phone anti-fraud settings hooks=" + count);
     }
@@ -111,7 +95,7 @@ final class OplusAntiFraudHooks {
 
     void blacklist(ClassLoader loader) {
         int count = 0;
-        Class<?> owner = profile(loader, "I4.f", "P4.f");
+        Class<?> owner = profile(loader, "I4.f");
         if (owner != null) {
             try {
                 Method method = owner.getDeclaredMethod("A", Context.class, String.class, int.class, int.class);
@@ -147,17 +131,15 @@ final class OplusAntiFraudHooks {
 
     void securityGuard(ClassLoader loader) {
         int count = 0;
-        Class<?> switches = profile(loader, "p", "com.oplus.securityguard.antifraud.AntiFraudSeqSwitchHelper");
+        Class<?> switches = profile(loader, "p");
         if (switches != null) {
-            for (String name : switches.getName().equals("p")
-                    ? new String[]{"a", "b"} : new String[]{"d", "e"}) {
+            for (String name : new String[]{"a", "b"}) {
                 count += install(switches, name, boolean.class, Feature.ANTI_FRAUD, false);
             }
         }
-        Class<?> engine = profile(loader, "j6",
-                "com.oplus.securityguard.antifraud.detect.engine.FraudDetectEngine");
+        Class<?> engine = profile(loader, "j6");
         if (engine != null) {
-            Class<?> event = profile(loader, engine.getName().equals("j6") ? "uf" : "s1.d");
+            Class<?> event = profile(loader, "uf");
             if (event != null) count += install(engine, "a", void.class, Feature.ANTI_FRAUD, null, event);
             count += install(engine, "b", void.class, Feature.ANTI_FRAUD, null, boolean.class);
         }
@@ -269,14 +251,12 @@ final class OplusAntiFraudHooks {
         }
     }
 
-    private Class<?> profile(ClassLoader loader, String... names) {
-        for (String name : names) {
-            try {
-                return Class.forName(name, false, loader);
-            } catch (ClassNotFoundException ignored) {
-            }
+    private Class<?> profile(ClassLoader loader, String name) {
+        try {
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException error) {
+            module.err("Oplus anti-fraud profile missing", error);
+            return null;
         }
-        module.err("Oplus anti-fraud profile missing", new ClassNotFoundException(String.join(",", names)));
-        return null;
     }
 }
