@@ -221,6 +221,60 @@ public final class NetworkProtectionHooksTest {
     }
 
     @Test
+    public void networkManagementBulkProtectsMembershipAndPreservesPairedNonGoogleRules() throws Throwable {
+        int[] sourceUids = {10999, 10104, 10888};
+        int[] sourceRules = {2, 2, 0};
+        for (int chainId : new int[]{1, 3, 4, 5, 6, 10, 2, 11, 12}) {
+            Object[] result = (Object[]) module.nmsFirewallBulkHook().intercept(chain(chainId, sourceUids, sourceRules));
+            assertEquals(chainId, result[0]);
+            if (MainHook.firewallChainMode(chainId) > 0) {
+                assertArrayEquals(new int[]{10999, 10104, 10888, 10120}, (int[]) result[1]);
+                assertArrayEquals(new int[]{2, 1, 0, 1}, (int[]) result[2]);
+            } else {
+                assertArrayEquals(new int[]{10999, 10888}, (int[]) result[1]);
+                assertArrayEquals(new int[]{2, 0}, (int[]) result[2]);
+            }
+            assertArrayEquals(new int[]{10999, 10104, 10888}, sourceUids);
+            assertArrayEquals(new int[]{2, 2, 0}, sourceRules);
+        }
+    }
+
+    @Test
+    public void networkManagementBulkRetainsOffUnknownInvalidAndAlreadyProtectedCalls() throws Throwable {
+        for (int mask = 0; mask <= Feature.ALL; mask++) {
+            preferences.cached = mask;
+            for (int chainId : new int[]{1, 2, 7}) {
+                Chain chain = chain(chainId, new int[]{10104, 10999}, new int[]{2, 2});
+                Object result = module.nmsFirewallBulkHook().intercept(chain);
+                if (Feature.GOOGLE_NETWORK.enabled(mask) && chainId != 7) assertTrue(result instanceof Object[]);
+                else {
+                    assertEquals("original", result);
+                    verify(chain).proceed();
+                }
+            }
+        }
+        preferences.cached = Feature.ALL;
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(1, null, new int[]{1})));
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(1, new int[]{10104}, null)));
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(1, new int[]{10104}, new int[0])));
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(1, new int[]{10104, 10120, 10999}, new int[]{1, 1, 2})));
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(2, new int[]{10999}, new int[]{2})));
+        Object[] empty = (Object[]) module.nmsFirewallBulkHook().intercept(chain(1, new int[0], new int[0]));
+        assertEquals(2, ((int[]) empty[1]).length);
+        assertArrayEquals(new int[]{1, 1}, (int[]) empty[2]);
+    }
+
+    @Test
+    public void networkManagementBulkUsesOriginalGoogleUidWhenContextLookupIsUnavailable() throws Throwable {
+        doReturn(Set.of()).when(module).googleUids();
+        Object[] result = (Object[]) module.nmsFirewallBulkHook().intercept(chain(1, new int[]{10104, 10999}, new int[]{0, 2}));
+        assertArrayEquals(new int[]{10104, 10999}, (int[]) result[1]);
+        assertArrayEquals(new int[]{1, 2}, (int[]) result[2]);
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(1, new int[]{10999}, new int[]{2})));
+        assertEquals("original", module.nmsFirewallBulkHook().intercept(chain(1, new int[0], new int[0])));
+    }
+
+    @Test
     public void socketWhitelistAndNmsMatchingAreExactAndCauseIsNeverTreatedAsUid() throws Exception {
         assertTrue(MainHook.oAppSocketMethod(Api.class.getMethod("destroySocket", int.class)));
         assertTrue(MainHook.oAppSocketMethod(Api.class.getMethod("destroySocketForProc", int.class, int.class)));
@@ -233,9 +287,13 @@ public final class NetworkProtectionHooksTest {
         assertTrue(MainHook.meteredPolicyMethod(Api.class.getMethod("setUidPolicy", int.class, int.class)));
         assertFalse(MainHook.meteredPolicyMethod(Api.class.getMethod("setUidPolicy", int.class, long.class)));
         assertTrue(MainHook.uidFirewallMethod(Api.class.getMethod("setUidFirewallRuleUL", int.class, int.class, int.class)));
+        assertTrue(MainHook.uidFirewallMethod(Api.class.getMethod("setFirewallUidRule", int.class, int.class, int.class)));
+        assertFalse(MainHook.uidFirewallMethod(Api.class.getMethod("setFirewallUidRule", int.class, long.class, int.class)));
         assertFalse(MainHook.uidFirewallMethod(Api.class.getMethod("setUidFirewallRuleUL", int.class, long.class, int.class)));
         assertTrue(MainHook.uidFirewallBulkMethod(Api.class.getMethod("setUidFirewallRulesUL", int.class, SparseIntArray.class)));
         assertFalse(MainHook.uidFirewallBulkMethod(Api.class.getMethod("setUidFirewallRulesUL", int.class, SparseIntArray.class, int.class)));
+        assertTrue(MainHook.nmsFirewallBulkMethod(Api.class.getMethod("setFirewallUidRules", int.class, int[].class, int[].class)));
+        assertFalse(MainHook.nmsFirewallBulkMethod(Api.class.getMethod("setFirewallUidRules", int.class, int[].class, long[].class)));
     }
 
     public static final class MeteredService {
@@ -256,7 +314,11 @@ public final class NetworkProtectionHooksTest {
         public abstract void setUidPolicy(int uid, long policy);
         public abstract void setUidFirewallRuleUL(int chain, int uid, int rule);
         public abstract void setUidFirewallRuleUL(int chain, long uid, int rule);
+        public abstract void setFirewallUidRule(int chain, int uid, int rule);
+        public abstract void setFirewallUidRule(int chain, long uid, int rule);
         public abstract void setUidFirewallRulesUL(int chain, SparseIntArray rules);
         public abstract void setUidFirewallRulesUL(int chain, SparseIntArray rules, int toggle);
+        public abstract void setFirewallUidRules(int chain, int[] uids, int[] rules);
+        public abstract void setFirewallUidRules(int chain, int[] uids, long[] rules);
     }
 }

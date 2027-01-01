@@ -1018,6 +1018,7 @@ public final class MainHook extends XposedModule {
 
     void hookNms(ClassLoader cl) {
         String[] classes = {
+                "com.android.server.NetworkManagementService",
                 "com.android.server.net.NetworkPolicyManagerService",
                 "com.android.server.net.NetworkPolicyManagerService$NetworkPolicyManagerInternalImpl"
         };
@@ -1032,6 +1033,8 @@ public final class MainHook extends XposedModule {
                         rule(m).setId("allow-google-mobile-" + className + "-" + name).intercept(uidFirewallHook());
                     } else if (uidFirewallBulkMethod(m)) {
                         rule(m).setId("allow-google-mobile-bulk-" + className + "-" + name).intercept(uidFirewallBulkHook());
+                    } else if (nmsFirewallBulkMethod(m)) {
+                        rule(m).setId("allow-google-mobile-bulk-" + className + "-" + name).intercept(nmsFirewallBulkHook());
                     }
                 }
                 info("metered policy hooks ready " + className);
@@ -1047,7 +1050,8 @@ public final class MainHook extends XposedModule {
     }
 
     static boolean uidFirewallMethod(Method method) {
-        return (method.getName().equals("setUidFirewallRule") || method.getName().equals("setUidFirewallRuleUL"))
+        return (method.getName().equals("setUidFirewallRule") || method.getName().equals("setUidFirewallRuleUL")
+                || method.getName().equals("setFirewallUidRule"))
                 && method.getReturnType() == void.class
                 && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, int.class, int.class});
     }
@@ -1055,6 +1059,11 @@ public final class MainHook extends XposedModule {
     static boolean uidFirewallBulkMethod(Method method) {
         return method.getName().equals("setUidFirewallRulesUL") && method.getReturnType() == void.class
                 && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, SparseIntArray.class});
+    }
+
+    static boolean nmsFirewallBulkMethod(Method method) {
+        return method.getName().equals("setFirewallUidRules") && method.getReturnType() == void.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, int[].class, int[].class});
     }
 
     static int firewallChainMode(int chain) {
@@ -1136,6 +1145,55 @@ public final class MainHook extends XposedModule {
             else updated.delete(uid);
         }
         return updated == null ? original : updated;
+    }
+
+    Hooker nmsFirewallBulkHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            int mode = firewallChainMode((Integer) args[0]);
+            if (mode == 0 || !(args[1] instanceof int[]) || !(args[2] instanceof int[])) return chain.proceed();
+            int[] originalUids = (int[]) args[1];
+            int[] originalRules = (int[]) args[2];
+            if (originalUids.length != originalRules.length) return chain.proceed();
+            Set<Integer> targets = new HashSet<>(googleUids());
+            for (int uid : originalUids) {
+                if (googleUid(uid)) targets.add(uid);
+            }
+            targets.removeIf(uid -> uid <= 0);
+            if (targets.isEmpty()) return chain.proceed();
+            int[] uids = new int[originalUids.length + targets.size()];
+            int[] rules = new int[uids.length];
+            Set<Integer> seen = new HashSet<>();
+            int size = 0;
+            boolean changed = false;
+            for (int index = 0; index < originalUids.length; index++) {
+                int uid = originalUids[index];
+                boolean target = targets.contains(uid);
+                if (target && mode < 0) {
+                    changed = true;
+                    continue;
+                }
+                int rule = target ? 1 : originalRules[index];
+                changed |= rule != originalRules[index];
+                uids[size] = uid;
+                rules[size++] = rule;
+                seen.add(uid);
+            }
+            if (mode > 0) {
+                for (int uid : targets) {
+                    if (seen.add(uid)) {
+                        uids[size] = uid;
+                        rules[size++] = 1;
+                        changed = true;
+                    }
+                }
+            }
+            if (!changed) return chain.proceed();
+            args[1] = Arrays.copyOf(uids, size);
+            args[2] = Arrays.copyOf(rules, size);
+            info("prevent Google network management firewall exclusion chain=" + args[0]);
+            return chain.proceed(args);
+        });
     }
 
     void hookPolicy(ClassLoader cl, String className) {
