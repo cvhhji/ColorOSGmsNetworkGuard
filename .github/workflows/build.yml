@@ -73,7 +73,19 @@ jobs:
           name: ColorOSGmsNetworkGuard-${{ steps.version.outputs.name }}
           path: ColorOSGmsNetworkGuard-${{ steps.version.outputs.name }}.apk
 
+      - name: Upload validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-${{ github.run_id }}
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: ignore
+
       - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -81,5 +93,5 @@ jobs:
             ColorOSGmsNetworkGuard-${{ steps.version.outputs.name }}.apk \
             --target "$GITHUB_SHA" \
             --title "GMS 守护 ${{ steps.version.outputs.name }}" \
-            --generate-notes \
+            --notes-file .github/release-notes.md \
             --latest

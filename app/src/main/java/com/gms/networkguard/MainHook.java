@@ -9,8 +9,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.util.SparseIntArray;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Modifier;
@@ -891,28 +893,18 @@ public final class MainHook extends XposedModule {
         hookNms(cl);
         hookPolicy(cl, "android.net.OplusNetworkingControlManager");
         hookPolicy(cl, "android.net.IOplusNetworkingControlManager$Stub$Proxy");
-        hookOAppNetControl(cl, "com.android.server.nwpower.OAppNetControlService", false);
-        hookOAppNetControl(cl, "android.nwpower.OAppNetControlManager", true);
+        hookOAppNetControl(cl, "com.android.server.nwpower.OAppNetControlService");
+        hookOAppNetControl(cl, "android.nwpower.OAppNetControlManager");
     }
 
-    void hookOAppNetControl(ClassLoader cl, String className, boolean allowValue) {
+    void hookOAppNetControl(ClassLoader cl, String className) {
         try {
             Class<?> c = Class.forName(className, false, cl);
             for (Method m : c.getDeclaredMethods()) {
                 String name = m.getName();
-                if ((name.equals("setFirewall") || name.equals("legacySetFirewall")
-                        || name.equals("setFirewallWithArgs")) && m.getParameterCount() >= 2) {
-                    rule(m).setId("allow-gms-fw-" + className + "-" + name).intercept(guard(Feature.GOOGLE_NETWORK, chain -> {
-                        Object[] args = chain.getArgs().toArray();
-                        if (args[0] instanceof Integer && googleUid((Integer) args[0])) {
-                            args[1] = allowValue;
-                            info("prevent firewall uid=" + args[0]);
-                            return chain.proceed(args);
-                        }
-                        return chain.proceed();
-                    }));
-                } else if ((name.equals("destroySocket") || name.equals("destroySocketForProc")
-                        || name.equals("forceStopNetDisbaleWhitelist")) && m.getParameterCount() >= 1) {
+                if (oAppFirewallMethod(m)) {
+                    rule(m).setId("allow-gms-fw-" + className + "-" + name).intercept(oAppFirewallHook());
+                } else if (oAppSocketMethod(m)) {
                     rule(m).setId("keep-gms-socket-" + className + "-" + name).intercept(guard(Feature.GOOGLE_NETWORK, chain -> {
                         Object arg = chain.getArg(0);
                         if (arg instanceof Integer && googleUid((Integer) arg)) {
@@ -921,18 +913,10 @@ public final class MainHook extends XposedModule {
                         }
                         return chain.proceed();
                     }));
-                } else if (name.equals("networkDisableWhiteList")) {
-                    rule(m).setId("gms-net-whitelist").intercept(guard(Feature.GOOGLE_NETWORK, chain -> {
-                        Object[] args = chain.getArgs().toArray();
-                        if (args[0] instanceof List) {
-                            List<Object> list = new ArrayList<>((List<?>) args[0]);
-                            int previousSize = list.size();
-                            addGoogleIdentifiers(list);
-                            if (list.size() != previousSize) info("prevent Google network whitelist exclusion");
-                            args[0] = list;
-                        }
-                        return chain.proceed(args);
-                    }));
+                } else if (oAppWhitelistMethod(m)) {
+                    rule(m).setId("gms-net-whitelist").intercept(oAppWhitelistHook());
+                } else if (oAppDualWhitelistMethod(m)) {
+                    rule(m).setId("gms-dual-net-whitelist").intercept(oAppDualWhitelistHook());
                 }
             }
             info("OAppNetControl hooks ready " + className);
@@ -942,25 +926,94 @@ public final class MainHook extends XposedModule {
         }
     }
 
-    void addGoogleIdentifiers(List<Object> list) {
-        for (String packageName : GOOGLE) {
-            if (!list.contains(packageName)) {
-                list.add(packageName);
+    static boolean oAppFirewallMethod(Method method) {
+        String name = method.getName();
+        Class<?>[] parameters = method.getParameterTypes();
+        if (method.getReturnType() != void.class || parameters.length < 2
+                || parameters[0] != int.class || parameters[1] != boolean.class) return false;
+        if (name.equals("setFirewall") || name.equals("legacySetFirewall")) return parameters.length == 2;
+        return name.equals("setFirewallWithArgs") && parameters.length == 4
+                && parameters[2] == int.class && parameters[3] == int.class;
+    }
+
+    Hooker oAppFirewallHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            if (args[0] instanceof Integer && args[1] instanceof Boolean
+                    && googleUid((Integer) args[0])) {
+                if (!((Boolean) args[1])) info("prevent firewall uid=" + args[0]);
+                args[1] = true;
+                return chain.proceed(args);
             }
+            return chain.proceed();
+        });
+    }
+
+    static boolean oAppSocketMethod(Method method) {
+        if (method.getReturnType() != void.class) return false;
+        Class<?>[] parameters = method.getParameterTypes();
+        return method.getName().equals("destroySocket") && Arrays.equals(parameters, new Class<?>[]{int.class})
+                || method.getName().equals("destroySocketForProc")
+                && Arrays.equals(parameters, new Class<?>[]{int.class, int.class});
+    }
+
+    static boolean oAppWhitelistMethod(Method method) {
+        return method.getName().equals("networkDisableWhiteList") && method.getReturnType() == int.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{List.class, int.class});
+    }
+
+    Hooker oAppWhitelistHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            if (!(args[0] instanceof List) || Integer.valueOf(1).equals(args[1])) return chain.proceed();
+            List<?> list = protectGoogleWhitelist((List<?>) args[0]);
+            if (list == args[0]) return chain.proceed();
+            info("prevent Google network whitelist exclusion");
+            args[0] = list;
+            return chain.proceed(args);
+        });
+    }
+
+    static boolean oAppDualWhitelistMethod(Method method) {
+        return method.getName().equals("enableDualChannelWhiteList") && method.getReturnType() == int.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{List.class, String.class, boolean.class});
+    }
+
+    Hooker oAppDualWhitelistHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            if (!(args[0] instanceof List) || !(args[1] instanceof String)
+                    || ((String) args[1]).isEmpty() || !Boolean.TRUE.equals(args[2])) return chain.proceed();
+            List<?> list = protectGoogleWhitelist((List<?>) args[0]);
+            if (list == args[0]) return chain.proceed();
+            info("prevent Google dual-channel whitelist exclusion");
+            args[0] = list;
+            return chain.proceed(args);
+        });
+    }
+
+    List<?> protectGoogleWhitelist(List<?> original) {
+        if (original.isEmpty()) return original;
+        List<Object> list = new ArrayList<>(original);
+        for (int uid : googleUids()) {
+            String value = String.valueOf(uid);
+            if (!list.contains(value)) list.add(value);
         }
+        return list.size() == original.size() ? original : list;
+    }
+
+    Set<Integer> googleUids() {
+        Set<Integer> result = new HashSet<>();
         Context context = currentContext();
-        if (context == null) {
-            return;
-        }
+        if (context == null) return result;
         for (String packageName : GOOGLE) {
             try {
-                String uid = String.valueOf(context.getPackageManager().getPackageUid(packageName, 0));
-                if (!list.contains(uid)) {
-                    list.add(uid);
-                }
+                int uid = context.getPackageManager().getPackageUid(packageName, 0);
+                if (uid > 0) result.add(uid);
             } catch (Throwable ignored) {
             }
         }
+        return result;
     }
 
     void hookNms(ClassLoader cl) {
@@ -973,30 +1026,12 @@ public final class MainHook extends XposedModule {
                 Class<?> c = Class.forName(className, false, cl);
                 for (Method m : c.getDeclaredMethods()) {
                     String name = m.getName();
-                    if ((name.equals("setUidPolicy") || name.equals("addUidPolicy")
-                            || name.equals("setUidFirewallRule") || name.equals("setUidFirewallRuleUL"))
-                            && m.getParameterCount() >= 2) {
-                        rule(m).setId("allow-google-mobile-" + className + "-" + name).intercept(guard(Feature.GOOGLE_NETWORK, chain -> {
-                            Object[] args = chain.getArgs().toArray();
-                            int pos = -1;
-                            for (int i = 0; i < args.length; i++) {
-                                if (args[i] instanceof Integer && googleUid((Integer) args[i])) {
-                                    pos = i;
-                                    break;
-                                }
-                            }
-                            if (pos >= 0) {
-                                if ((name.equals("setUidPolicy") || name.equals("addUidPolicy"))
-                                        && pos + 1 < args.length && args[pos + 1] instanceof Integer) {
-                                    args[pos + 1] = 4;
-                                } else if (args.length > 0 && args[args.length - 1] instanceof Integer) {
-                                    args[args.length - 1] = 1;
-                                }
-                                info("prevent metered deny uid=" + args[pos] + " via " + name);
-                                return chain.proceed(args);
-                            }
-                            return chain.proceed();
-                        }));
+                    if (meteredPolicyMethod(m)) {
+                        rule(m).setId("allow-google-mobile-" + className + "-" + name).intercept(meteredPolicyHook(name));
+                    } else if (uidFirewallMethod(m)) {
+                        rule(m).setId("allow-google-mobile-" + className + "-" + name).intercept(uidFirewallHook());
+                    } else if (uidFirewallBulkMethod(m)) {
+                        rule(m).setId("allow-google-mobile-bulk-" + className + "-" + name).intercept(uidFirewallBulkHook());
                     }
                 }
                 info("metered policy hooks ready " + className);
@@ -1005,23 +1040,124 @@ public final class MainHook extends XposedModule {
         }
     }
 
+    static boolean meteredPolicyMethod(Method method) {
+        return (method.getName().equals("setUidPolicy") || method.getName().equals("addUidPolicy"))
+                && method.getReturnType() == void.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, int.class});
+    }
+
+    static boolean uidFirewallMethod(Method method) {
+        return (method.getName().equals("setUidFirewallRule") || method.getName().equals("setUidFirewallRuleUL"))
+                && method.getReturnType() == void.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, int.class, int.class});
+    }
+
+    static boolean uidFirewallBulkMethod(Method method) {
+        return method.getName().equals("setUidFirewallRulesUL") && method.getReturnType() == void.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{int.class, SparseIntArray.class});
+    }
+
+    static int firewallChainMode(int chain) {
+        switch (chain) {
+            case 1:
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+            case 10:
+                return 1;
+            case 2:
+            case 11:
+            case 12:
+                return -1;
+            default:
+                return 0;
+        }
+    }
+
+    Hooker meteredPolicyHook(String name) {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            if (!(args[0] instanceof Integer) || !googleUid((Integer) args[0])) return chain.proceed();
+            if (name.equals("setUidPolicy") && Integer.valueOf(4).equals(args[1])) return chain.proceed();
+            info("prevent metered deny uid=" + args[0] + " via " + name);
+            if (name.equals("addUidPolicy")) {
+                try {
+                    return chain.getThisObject().getClass().getMethod("setUidPolicy", int.class, int.class)
+                            .invoke(chain.getThisObject(), args[0], 4);
+                } catch (InvocationTargetException error) {
+                    throw error.getCause();
+                }
+            }
+            args[1] = 4;
+            return chain.proceed(args);
+        });
+    }
+
+    Hooker uidFirewallHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            int mode = firewallChainMode((Integer) args[0]);
+            if (mode == 0 || !(args[1] instanceof Integer) || !googleUid((Integer) args[1])) return chain.proceed();
+            int allow = mode > 0 ? 1 : 0;
+            if (Integer.valueOf(allow).equals(args[2])) return chain.proceed();
+            args[2] = allow;
+            info("prevent metered deny uid=" + args[1] + " via firewall chain=" + args[0]);
+            return chain.proceed(args);
+        });
+    }
+
+    Hooker uidFirewallBulkHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            if (!(args[1] instanceof SparseIntArray) || firewallChainMode((Integer) args[0]) == 0) return chain.proceed();
+            SparseIntArray original = (SparseIntArray) args[1];
+            Set<Integer> targets = new HashSet<>(googleUids());
+            for (int index = 0; index < original.size(); index++) {
+                int uid = original.keyAt(index);
+                if (googleUid(uid)) targets.add(uid);
+            }
+            SparseIntArray updated = protectUidFirewallRules((Integer) args[0], original, targets);
+            if (updated == original) return chain.proceed();
+            args[1] = updated;
+            info("prevent Google bulk firewall exclusion chain=" + args[0]);
+            return chain.proceed(args);
+        });
+    }
+
+    static SparseIntArray protectUidFirewallRules(int chain, SparseIntArray original, Set<Integer> targets) {
+        int mode = firewallChainMode(chain);
+        if (original == null || mode == 0 || targets.isEmpty()) return original;
+        SparseIntArray updated = null;
+        for (int uid : targets) {
+            if (uid <= 0 || (mode > 0 ? original.get(uid, 0) == 1 : original.indexOfKey(uid) < 0)) continue;
+            if (updated == null) updated = original.clone();
+            if (mode > 0) updated.put(uid, 1);
+            else updated.delete(uid);
+        }
+        return updated == null ? original : updated;
+    }
+
     void hookPolicy(ClassLoader cl, String className) {
         try {
             Class<?> c = Class.forName(className, false, cl);
             for (Method m : c.getDeclaredMethods()) {
-                if (m.getName().equals("setUidPolicy") && m.getParameterCount() >= 2) {
-                    rule(m).setId("allow-google-policy-" + className).intercept(guard(Feature.GOOGLE_NETWORK, chain -> {
-                        Object[] args = chain.getArgs().toArray();
-                        if (args[0] instanceof Integer && googleUid((Integer) args[0])) {
-                            if (!Integer.valueOf(0).equals(args[1])) info("prevent network policy uid=" + args[0]);
-                            args[1] = 0;
-                        }
-                        return chain.proceed(args);
-                    }));
+                if (m.getName().equals("setUidPolicy") && meteredPolicyMethod(m)) {
+                    rule(m).setId("allow-google-policy-" + className).intercept(oplusPolicyHook());
                 }
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    Hooker oplusPolicyHook() {
+        return guard(Feature.GOOGLE_NETWORK, chain -> {
+            Object[] args = chain.getArgs().toArray();
+            if (!(args[0] instanceof Integer) || !googleUid((Integer) args[0])) return chain.proceed();
+            if (!Integer.valueOf(0).equals(args[1])) info("prevent network policy uid=" + args[0]);
+            args[1] = 0;
+            return chain.proceed(args);
+        });
     }
 
     @SuppressLint("WrongConstant")
